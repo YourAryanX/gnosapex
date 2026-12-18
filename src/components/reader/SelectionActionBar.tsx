@@ -148,11 +148,11 @@ export const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5">
-              <label className="sr-only" htmlFor="vellum-translate-lang">
+              <label className="sr-only" htmlFor="gnosapex-translate-lang">
                 Translation language
               </label>
               <select
-                id="vellum-translate-lang"
+                id="gnosapex-translate-lang"
                 value={translationLang}
                 onChange={(e) => setTranslationLang(e.target.value)}
                 className="rounded-lg border px-2 py-1 text-[11px] font-medium outline-none"
@@ -261,17 +261,17 @@ export const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
       )}
 
       {/* Primary Compact Selection Action Bar */}
-      <div className="themed-surface animate-pop-in flex flex-col gap-2.5 p-2.5 sm:p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="themed-surface animate-pop-in flex flex-col gap-2 p-2.5 sm:p-3">
+        <div className="flex items-center justify-between gap-1.5">
           {/* Dictionary / Meaning & Translate Buttons */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
               onClick={() => {
                 setLookupOpen((v) => !v);
                 setNoteInputOpen(false);
               }}
-              className="apple-press flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold"
+              className="apple-press flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-semibold sm:gap-1.5 sm:px-3 sm:text-xs"
               style={
                 lookupOpen
                   ? { backgroundColor: 'var(--paper-accent)', color: '#fff' }
@@ -281,7 +281,7 @@ export const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
                     }
               }
             >
-              <BookOpenText className="h-3.5 w-3.5" />
+              <BookOpenText className="h-3.5 w-3.5 shrink-0" />
               <span>Meaning</span>
             </button>
 
@@ -291,16 +291,16 @@ export const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
                 setLookupOpen(true);
                 setNoteInputOpen(false);
               }}
-              className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium hover:bg-black/5"
+              className="apple-press flex items-center gap-1 rounded-full px-2 py-1.5 text-[11px] font-medium hover:bg-black/5 sm:text-xs"
               title={`Translate to ${activeLangMeta.label}`}
             >
-              <Languages className="h-3.5 w-3.5" style={{ color: 'var(--paper-accent)' }} />
-              <span>{activeLangMeta.nativeLabel}</span>
+              <Languages className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--paper-accent)' }} />
+              <span className="max-w-[54px] truncate">{activeLangMeta.nativeLabel}</span>
             </button>
           </div>
 
           {/* Ink Highlights, Note & Close */}
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             <Highlighter className="mr-0.5 hidden h-3.5 w-3.5 opacity-50 sm:inline" />
             {HIGHLIGHT_SWATCHES.map((sw) => (
               <button
@@ -311,7 +311,7 @@ export const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
                   onClose();
                 }}
                 title={`Highlight in ${sw.label}`}
-                className="h-5 w-5 cursor-pointer rounded-full border border-black/15 transition-transform hover:scale-110"
+                className="h-5 w-5 shrink-0 cursor-pointer rounded-full border border-black/15 transition-transform hover:scale-110"
                 style={{ backgroundColor: sw.bg }}
               />
             ))}
@@ -321,15 +321,17 @@ export const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
                 setNoteInputOpen((v) => !v);
                 setLookupOpen(false);
               }}
-              className="ml-1 flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium hover:bg-black/5"
+              aria-label="Add margin note"
+              className="apple-press ml-0.5 flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium hover:bg-black/5 sm:text-xs"
             >
-              <StickyNote className="h-3.5 w-3.5" /> Note
+              <StickyNote className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">Note</span>
             </button>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close selection menu"
-              className="rounded p-1 opacity-60 hover:opacity-100"
+              className="apple-press rounded-full p-1 opacity-60 hover:opacity-100"
             >
               <X className="h-3.5 w-3.5" />
             </button>

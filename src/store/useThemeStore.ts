@@ -95,7 +95,7 @@ export const useThemeStore = create<ThemeState>()(
       setTranslationLang: (translationLang) => set({ translationLang }),
     }),
     {
-      name: 'vellum-theme-preferences-v1',
+      name: 'gnosapex-theme-preferences-v1',
     }
   )
 );

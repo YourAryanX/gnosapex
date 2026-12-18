@@ -184,10 +184,13 @@ export const FloatingHud: React.FC<FloatingHudProps> = ({
             type="button"
             onClick={toggleUiSkin}
             title={`Switch to ${uiSkin === 'lucid-glass' ? 'Atelier Paper' : 'Lucid Glass'} UI`}
-            className="apple-press hidden items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-medium hover:bg-black/5 md:flex"
+            aria-label="Toggle UI skin"
+            className="apple-press flex items-center gap-1 rounded-full p-1.5 text-[11px] font-medium hover:bg-black/5 md:px-2.5 md:py-1.5"
           >
-            <Layers className="h-3.5 w-3.5" style={{ color: 'var(--paper-accent)' }} />
-            <span>{uiSkin === 'lucid-glass' ? 'Glass UI' : 'Paper UI'}</span>
+            <Layers className="h-4 w-4 md:h-3.5 md:w-3.5" style={{ color: 'var(--paper-accent)' }} />
+            <span className="hidden md:inline">
+              {uiSkin === 'lucid-glass' ? 'Glass UI' : 'Paper UI'}
+            </span>
           </button>
 
           <button
@@ -207,7 +210,7 @@ export const FloatingHud: React.FC<FloatingHudProps> = ({
       <nav
         onClick={(e) => e.stopPropagation()}
         aria-hidden={!hudVisible}
-        className="themed-pill fixed bottom-2 left-1/2 z-40 flex items-center gap-1 px-2 py-1 sm:bottom-3.5 sm:gap-2 sm:px-3.5 sm:py-1.5"
+        className="themed-pill fixed bottom-2 left-1/2 z-40 flex max-w-[94vw] items-center gap-0.5 whitespace-nowrap px-2 py-1 sm:bottom-3.5 sm:gap-2 sm:px-3.5 sm:py-1.5"
         style={{
           opacity: hudVisible ? 1 : 0,
           transform: hudVisible
@@ -226,17 +229,17 @@ export const FloatingHud: React.FC<FloatingHudProps> = ({
               const next = order[(order.indexOf(activeMode) + 1) % order.length];
               setActiveMode(next);
             }}
-            className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium hover:bg-black/5 sm:hidden"
+            className="apple-press flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-medium hover:bg-black/5 sm:hidden"
           >
-            <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--paper-accent)' }} />
-            <span className="capitalize">{activeMode}</span>
+            <Sparkles className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--paper-accent)' }} />
+            <span className="capitalize">{activeMode === 'strip' ? 'Strip' : activeMode}</span>
           </button>
         )}
 
         <button
           type="button"
           onClick={() => updateInkRuler({ enabled: !inkRuler.enabled })}
-          className="apple-press flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium hover:bg-black/5"
+          className="apple-press flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-medium hover:bg-black/5 sm:gap-1.5 sm:px-3 sm:text-xs"
           style={
             inkRuler.enabled
               ? { backgroundColor: 'var(--paper-accent-soft)', color: 'var(--paper-accent)' }
@@ -244,36 +247,42 @@ export const FloatingHud: React.FC<FloatingHudProps> = ({
           }
           title="Toggle Anti-Line-Skip Ink Ruler"
         >
-          <Eye className="h-3.5 w-3.5" />
+          <Eye className="h-3.5 w-3.5 shrink-0" />
+          <span className="sm:hidden">Ruler</span>
           <span className="hidden sm:inline">Ink Ruler</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActivePanel(activePanel === 'typography' ? 'none' : 'typography')}
-          className="apple-press flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium hover:bg-black/5"
+          className="apple-press flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-medium hover:bg-black/5 sm:gap-1.5 sm:px-3 sm:text-xs"
           style={
             activePanel === 'typography'
               ? { backgroundColor: 'var(--paper-accent-soft)', color: 'var(--paper-accent)' }
               : undefined
           }
         >
-          <Type className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Text</span>
+          <Type className="h-3.5 w-3.5 shrink-0" />
+          <span>Text</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActivePanel(activePanel === 'filters' ? 'none' : 'filters')}
-          className="apple-press flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium hover:bg-black/5"
+          className="apple-press flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-medium hover:bg-black/5 sm:gap-1.5 sm:px-3 sm:text-xs"
           style={
             activePanel === 'filters'
               ? { backgroundColor: 'var(--paper-accent-soft)', color: 'var(--paper-accent)' }
               : undefined
           }
         >
-          {isPdf ? <SlidersHorizontal className="h-3.5 w-3.5" /> : <Palette className="h-3.5 w-3.5" />}
-          <span>Paper Studio</span>
+          {isPdf ? (
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+          ) : (
+            <Palette className="h-3.5 w-3.5 shrink-0" />
+          )}
+          <span className="sm:hidden">Paper</span>
+          <span className="hidden sm:inline">Paper Studio</span>
         </button>
       </nav>
     </>

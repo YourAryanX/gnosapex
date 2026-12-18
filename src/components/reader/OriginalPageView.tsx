@@ -98,7 +98,7 @@ export const OriginalPageView: React.FC<OriginalPageViewProps> = ({ onTurnPage }
       {/* Compact Floating Zoom-Lock Pill */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="themed-pill fixed top-16 right-4 z-30 flex items-center gap-1.5 px-2.5 py-1.5 text-xs"
+        className="themed-pill fixed top-14 right-3 z-30 flex items-center gap-1.5 px-2.5 py-1 text-xs sm:top-16 sm:right-4 sm:py-1.5"
       >
         <button
           type="button"

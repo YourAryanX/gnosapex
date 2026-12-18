@@ -257,9 +257,9 @@ export const PaperFilterStudio: React.FC<PaperFilterStudioProps> = ({ isPdf, onC
           />
         </label>
 
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs opacity-80">Ambience</span>
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
             {(['off', 'rain', 'library', 'hearth'] as const).map((m) => (
               <button
                 key={m}

@@ -1,7 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { BookmarkItem, BookRecord, HighlightNote } from '../../types/reader';
 
-interface VellumDB extends DBSchema {
+interface GnosapexDB extends DBSchema {
   books: {
     key: string;
     value: BookRecord;
@@ -23,11 +23,11 @@ interface VellumDB extends DBSchema {
   };
 }
 
-let dbPromise: Promise<IDBPDatabase<VellumDB>> | null = null;
+let dbPromise: Promise<IDBPDatabase<GnosapexDB>> | null = null;
 
-function getDb(): Promise<IDBPDatabase<VellumDB>> {
+function getDb(): Promise<IDBPDatabase<GnosapexDB>> {
   if (!dbPromise) {
-    dbPromise = openDB<VellumDB>('vellum-library-db', 1, {
+    dbPromise = openDB<GnosapexDB>('gnosapex-library-db', 1, {
       upgrade(db) {
         const bookStore = db.createObjectStore('books', { keyPath: 'id' });
         bookStore.createIndex('by-last-opened', 'lastOpenedAt');

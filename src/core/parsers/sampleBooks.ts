@@ -11,7 +11,7 @@ export const BUILT_IN_SAMPLES: BuiltInSample[] = [
   {
     id: 'sample-architecture-of-reading',
     title: 'On Paper, Light, and Deep Reading',
-    author: 'Vellum Anthology',
+    author: 'Gnosapex Anthology',
     fileName: 'On Paper, Light, and Deep Reading.txt',
     hue: 24,
     content: `# On Paper, Light, and Deep Reading

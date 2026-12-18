@@ -153,39 +153,40 @@ export const LibraryShelf: React.FC = () => {
     >
       <div className="mx-auto max-w-5xl">
         {/* Top Library Header */}
-        <header className="themed-surface mb-6 flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-3">
+        <header className="themed-surface mb-5 flex items-center justify-between gap-2 px-3.5 py-3 sm:mb-6 sm:px-6 sm:py-3.5">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <div
-              className="flex h-10 w-10 items-center justify-center rounded-xl text-white shadow-sm"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-sm sm:h-10 sm:w-10"
               style={{ backgroundColor: 'var(--paper-accent)' }}
             >
-              <BookOpen className="h-5 w-5" />
+              <BookOpen className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
-            <div>
-              <h1 className="text-lg font-semibold tracking-tight sm:text-xl">Vellum</h1>
-            </div>
+            <h1 className="truncate text-base font-semibold tracking-tight sm:text-xl">Gnosapex</h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {totalPagesToday > 0 && (
               <span
-                className="rounded-full px-3 py-1 text-xs font-medium"
+                className="hidden rounded-full px-3 py-1 text-xs font-medium md:inline-flex"
                 style={{
                   backgroundColor: 'var(--paper-accent-soft)',
                   color: 'var(--paper-accent)',
                 }}
               >
-                {totalPagesToday} pages read today
+                {totalPagesToday} pages today
               </span>
             )}
 
             <button
               type="button"
               onClick={toggleUiSkin}
-              className="themed-pill apple-press flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium"
+              className="themed-pill apple-press flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 text-[11px] font-medium sm:px-3.5 sm:text-xs"
             >
-              <Layers className="h-3.5 w-3.5" style={{ color: 'var(--paper-accent)' }} />
-              {uiSkin === 'lucid-glass' ? 'Lucid Glass UI' : 'Atelier Paper UI'}
+              <Layers className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--paper-accent)' }} />
+              <span className="sm:hidden">{uiSkin === 'lucid-glass' ? 'Glass' : 'Paper'}</span>
+              <span className="hidden sm:inline">
+                {uiSkin === 'lucid-glass' ? 'Lucid Glass' : 'Atelier Paper'}
+              </span>
             </button>
 
             <button
@@ -193,11 +194,16 @@ export const LibraryShelf: React.FC = () => {
               onClick={() =>
                 setPaperPreset(paperPreset === 'charcoal-press' ? 'penguin-cream' : 'charcoal-press')
               }
-              className="themed-pill apple-press flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium"
+              className="themed-pill apple-press flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 text-[11px] font-medium sm:px-3.5 sm:text-xs"
               title="Toggle Day Paper / Charcoal Night"
             >
-              <Palette className="h-3.5 w-3.5" style={{ color: 'var(--paper-accent)' }} />
-              {paperPreset === 'charcoal-press' ? 'Night Ink' : 'Day Paper'}
+              <Palette className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--paper-accent)' }} />
+              <span className="sm:hidden">
+                {paperPreset === 'charcoal-press' ? 'Night' : 'Day'}
+              </span>
+              <span className="hidden sm:inline">
+                {paperPreset === 'charcoal-press' ? 'Night Ink' : 'Day Paper'}
+              </span>
             </button>
           </div>
         </header>
@@ -309,7 +315,7 @@ export const LibraryShelf: React.FC = () => {
                       type="button"
                       onClick={(e) => void handleDelete(e, book.id)}
                       aria-label={`Remove ${book.title}`}
-                      className="absolute top-2 right-2 rounded-full bg-black/45 p-1.5 text-white opacity-0 transition-opacity group-hover:opacity-100 sm:focus:opacity-100"
+                      className="absolute top-2 right-2 rounded-full bg-black/50 p-1.5 text-white opacity-80 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

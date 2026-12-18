@@ -207,7 +207,7 @@ export const TypographySheet: React.FC<TypographySheetProps> = ({ onClose }) => 
           <select
             value={translationLang}
             onChange={(e) => setTranslationLang(e.target.value)}
-            className="rounded-xl border px-2 py-1 text-xs outline-none"
+            className="max-w-[165px] truncate rounded-xl border px-2 py-1 text-xs outline-none"
             style={{
               borderColor: 'var(--paper-border)',
               backgroundColor: 'var(--paper-surface)',
