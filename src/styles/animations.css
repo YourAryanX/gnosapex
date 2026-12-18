@@ -1,0 +1,123 @@
+/* Apple-Calibrated Spring & Deceleration Motion System */
+
+@keyframes pageTurnNext {
+  0% {
+    opacity: 0.65;
+    transform: perspective(1400px) translate3d(26px, 0, 0) rotateY(-1.8deg) scale(0.988);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1400px) translate3d(0, 0, 0) rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes pageTurnPrev {
+  0% {
+    opacity: 0.65;
+    transform: perspective(1400px) translate3d(-26px, 0, 0) rotateY(1.8deg) scale(0.988);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1400px) translate3d(0, 0, 0) rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes sheetSlideUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes drawerSlideLeft {
+  0% {
+    opacity: 0;
+    transform: translate3d(-22px, 0, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes popInSpring {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-page-next {
+  will-change: transform, opacity;
+  animation: pageTurnNext 240ms var(--ease-apple);
+}
+
+.animate-page-prev {
+  will-change: transform, opacity;
+  animation: pageTurnPrev 240ms var(--ease-apple);
+}
+
+.animate-sheet-up {
+  will-change: transform, opacity;
+  animation: sheetSlideUp 220ms var(--ease-apple);
+}
+
+.animate-drawer-left {
+  will-change: transform, opacity;
+  animation: drawerSlideLeft 230ms var(--ease-apple);
+}
+
+.animate-pop-in {
+  will-change: transform, opacity;
+  animation: popInSpring 190ms var(--ease-spring);
+}
+
+/* Tactile Apple-style button & card response */
+.apple-press {
+  transition:
+    transform 160ms var(--ease-apple),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 200ms var(--ease-apple),
+    opacity 160ms ease;
+}
+
+.apple-press:active {
+  transform: scale(0.96);
+}
+
+.apple-card-hover {
+  transition:
+    transform 240ms var(--ease-apple),
+    box-shadow 240ms var(--ease-apple);
+}
+
+.apple-card-hover:hover {
+  transform: translate3d(0, -3px, 0);
+}
+
+.apple-card-hover:active {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-page-next,
+  .animate-page-prev,
+  .animate-sheet-up,
+  .animate-drawer-left,
+  .animate-pop-in {
+    animation: none;
+  }
+  .apple-press,
+  .apple-card-hover {
+    transition: none;
+  }
+}

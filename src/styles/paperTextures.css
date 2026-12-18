@@ -1,0 +1,145 @@
+/* Balanced dual-layer organic paper grain: fine cellulose tooth + soft pulp mottle */
+.paper-grain-overlay {
+  pointer-events: none;
+  background-image:
+    radial-gradient(ellipse at center, transparent 58%, rgba(88, 64, 36, 0.05) 100%),
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='pulp'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.045' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0.96 0 0 0 0.04  0 0.90 0 0 0.02  0 0 0.78 0 0  0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23pulp)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='fiber'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.72' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0.95 0 0 0 0.03  0 0.90 0 0 0.01  0 0 0.80 0 0  0 0 0 0.85 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23fiber)'/%3E%3C/svg%3E");
+  background-repeat: no-repeat, repeat, repeat;
+  background-size: 100% 100%, 340px 340px, 165px 165px;
+  opacity: calc(var(--grain-opacity, 0.065) * 1.45);
+  mix-blend-mode: multiply;
+}
+
+[data-paper='charcoal-press'] .paper-grain-overlay {
+  mix-blend-mode: soft-light;
+  opacity: calc(var(--grain-opacity, 0.065) * 0.95);
+}
+
+/* Tactile UI Chrome Surface (automatically adapts to Lucid Glass vs Atelier Paper) */
+.themed-surface {
+  background: var(--chrome-bg);
+  color: var(--chrome-ink);
+  font-family: var(--chrome-font);
+  border: 1px solid var(--chrome-border);
+  outline: 1px solid var(--chrome-border-outer);
+  outline-offset: -1px;
+  box-shadow: var(--chrome-highlight), var(--chrome-shadow);
+  border-radius: var(--chrome-radius);
+  -webkit-backdrop-filter: var(--chrome-blur);
+  backdrop-filter: var(--chrome-blur);
+  transition:
+    background-color 240ms var(--ease-apple),
+    border-color 240ms var(--ease-apple),
+    border-radius 240ms var(--ease-apple),
+    box-shadow 240ms var(--ease-apple),
+    transform 220ms var(--ease-apple),
+    opacity 200ms ease;
+}
+
+.themed-pill {
+  background: var(--chrome-bg);
+  color: var(--chrome-ink);
+  font-family: var(--chrome-font);
+  border: 1px solid var(--chrome-border);
+  box-shadow: var(--chrome-highlight), var(--chrome-shadow);
+  border-radius: var(--chrome-pill-radius);
+  -webkit-backdrop-filter: var(--chrome-blur);
+  backdrop-filter: var(--chrome-blur);
+  transition:
+    background-color 220ms var(--ease-apple),
+    border-color 220ms var(--ease-apple),
+    box-shadow 220ms var(--ease-apple),
+    transform 200ms var(--ease-apple),
+    opacity 200ms ease;
+}
+
+/* Atelier Paper editorial typography & tactile cotton-stock stationery craft */
+[data-skin='atelier-paper'] .themed-surface,
+[data-skin='atelier-paper'] .themed-pill {
+  background-image:
+    linear-gradient(180deg, rgba(255, 252, 246, 0.35) 0%, rgba(180, 152, 114, 0.06) 100%),
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.74' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0.94 0 0 0 0.03  0 0.88 0 0 0.01  0 0 0.78 0 0  0 0 0 0.8 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)' opacity='0.075'/%3E%3C/svg%3E");
+  background-size: 100% 100%, 170px 170px;
+}
+
+[data-skin='atelier-paper'][data-paper='charcoal-press'] .themed-surface,
+[data-skin='atelier-paper'][data-paper='charcoal-press'] .themed-pill {
+  background-image:
+    linear-gradient(180deg, rgba(255, 245, 230, 0.03) 0%, rgba(0, 0, 0, 0.14) 100%),
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='pd'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.74' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23pd)' opacity='0.045'/%3E%3C/svg%3E");
+}
+
+[data-skin='atelier-paper'] h1,
+[data-skin='atelier-paper'] h2,
+[data-skin='atelier-paper'] h3,
+[data-skin='atelier-paper'] h4,
+[data-skin='atelier-paper'] .editorial-display {
+  font-family: var(--ui-display);
+  font-variation-settings: 'SOFT' 100, 'opsz' 28;
+  letter-spacing: -0.015em;
+}
+
+[data-skin='atelier-paper'] .themed-surface {
+  letter-spacing: -0.005em;
+}
+
+@supports not (backdrop-filter: blur(8px)) {
+  [data-skin='lucid-glass'] .themed-surface,
+  [data-skin='lucid-glass'] .themed-pill {
+    background: var(--chrome-bg-fallback);
+  }
+}
+
+/* Book Spine Gutter Shadows */
+.book-spine-center {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(45, 32, 18, 0.025) 38%,
+    var(--paper-spine-shadow) 50%,
+    rgba(45, 32, 18, 0.025) 62%,
+    transparent 100%
+  );
+}
+
+.book-spine-edge-left {
+  background: linear-gradient(
+    90deg,
+    var(--paper-spine-shadow) 0%,
+    rgba(45, 32, 18, 0.04) 45%,
+    transparent 100%
+  );
+}
+
+/* Multiply canvas onto paper substrate so white backgrounds turn into warm paper */
+.pdf-multiply-canvas {
+  mix-blend-mode: multiply;
+}
+
+[data-paper='charcoal-press'] .pdf-multiply-canvas {
+  mix-blend-mode: screen;
+  filter: invert(0.9) hue-rotate(180deg) contrast(0.95);
+}
+
+/* Subtle paper edge deckle, soft surface warmth & sheet shadow */
+.folio-sheet {
+  background-color: var(--paper-surface);
+  background-image: radial-gradient(
+    ellipse at 50% 45%,
+    rgba(255, 253, 248, 0.28) 0%,
+    rgba(196, 170, 130, 0.07) 100%
+  );
+  color: var(--paper-ink);
+  box-shadow:
+    inset 0 0 0 1px rgba(120, 96, 66, 0.08),
+    0 1px 2px rgba(34, 24, 14, 0.05),
+    0 18px 44px -14px rgba(34, 24, 14, 0.17);
+  transition: background-color 260ms var(--ease-apple), box-shadow 260ms var(--ease-apple);
+}
+
+[data-paper='charcoal-press'] .folio-sheet {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 16px 40px -12px rgba(0, 0, 0, 0.65);
+}

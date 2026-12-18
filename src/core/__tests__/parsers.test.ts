@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { decodeTxtBytes, parseTxtDocument } from '../parsers/txtParser';
+import { reconstructPageBlocks, splitIntoColumns, type PdfTextGlyph } from '../parsers/pdfReflowEngine';
+
+describe('TXT Parser & Encoding Detection', () => {
+  it('decodes UTF-8 BOM and extracts chapters + unwraps hard-wrapped paragraphs', () => {
+    const sample =
+      '\uFEFFChapter 1: The Beginning\n\n' +
+      'This is a long sentence that was wrapped at\n' +
+      'seventy characters for an older screen.\n\n' +
+      'Second paragraph here.\n';
+    const bytes = new TextEncoder().encode(sample);
+    const meta = parseTxtDocument(bytes.buffer, 'novel.txt');
+
+    expect(meta.title).toBe('novel');
+    expect(meta.toc.length).toBe(1);
+    expect(meta.toc[0].title).toBe('Chapter 1: The Beginning');
+    expect(meta.blocks[0].type).toBe('h1');
+    expect(meta.blocks[1].text).toBe(
+      'This is a long sentence that was wrapped at seventy characters for an older screen.'
+    );
+    expect(meta.blocks[2].text).toBe('Second paragraph here.');
+  });
+
+  it('decodes UTF-16 LE BOM cleanly', () => {
+    const str = 'Hello World';
+    const buf = new ArrayBuffer(2 + str.length * 2);
+    const view = new Uint8Array(buf);
+    view[0] = 0xff;
+    view[1] = 0xfe;
+    for (let i = 0; i < str.length; i++) {
+      view[2 + i * 2] = str.charCodeAt(i);
+      view[2 + i * 2 + 1] = 0;
+    }
+    expect(decodeTxtBytes(buf)).toBe('Hello World');
+  });
+});
+
+describe('PDF Geometric Reflow Engine', () => {
+  it('detects two columns cleanly and reconstructs reading order left-col then right-col', () => {
+    const pageW = 600;
+    const pageH = 800;
+    const glyphs: PdfTextGlyph[] = [
+      // Left column (x ~ 50..240)
+      { str: 'Left', x: 50, y: 700, width: 30, height: 11 },
+      { str: 'column', x: 85, y: 700, width: 45, height: 11 },
+      { str: 'line', x: 50, y: 684, width: 28, height: 11 },
+      { str: 'two.', x: 83, y: 684, width: 25, height: 11 },
+      { str: 'More', x: 50, y: 668, width: 30, height: 11 },
+      { str: 'left', x: 85, y: 668, width: 24, height: 11 },
+      // Right column (x ~ 340..530)
+      { str: 'Right', x: 340, y: 700, width: 34, height: 11 },
+      { str: 'column', x: 380, y: 700, width: 45, height: 11 },
+      { str: 'line', x: 340, y: 684, width: 28, height: 11 },
+      { str: 'two.', x: 374, y: 684, width: 25, height: 11 },
+      { str: 'End', x: 340, y: 668, width: 25, height: 11 },
+      { str: 'right.', x: 370, y: 668, width: 35, height: 11 },
+    ];
+
+    const cols = splitIntoColumns(glyphs, pageW);
+    expect(cols.length).toBe(2);
+
+    const blocks = reconstructPageBlocks(glyphs, pageW, pageH, 1);
+    expect(blocks.length).toBe(2);
+    expect(blocks[0].text).toContain('Left column line two');
+    expect(blocks[1].text).toContain('Right column line two');
+  });
+
+  it('rejoins hyphenated words broken across lines', () => {
+    const glyphs: PdfTextGlyph[] = [
+      { str: 'typo-', x: 50, y: 600, width: 40, height: 11 },
+      { str: 'graphy', x: 50, y: 584, width: 48, height: 11 },
+    ];
+    const blocks = reconstructPageBlocks(glyphs, 400, 800, 1);
+    expect(blocks[0].text).toBe('typography');
+  });
+});
