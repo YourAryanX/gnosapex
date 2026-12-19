@@ -10,7 +10,10 @@ export interface ProcessedCanvasResult {
 class ScanWorkerBridge {
   private worker: Worker | null = null;
   private reqId = 0;
-  private pending = new Map<number, (res: ScanWorkerResponse) => void>();
+  private pending = new Map<
+    number,
+    { resolve: (res: ScanWorkerResponse) => void; reject: (e: Error) => void }
+  >();
   private cache = new Map<string, ProcessedCanvasResult>();
   private readonly maxCacheEntries = 14;
 
@@ -20,11 +23,17 @@ class ScanWorkerBridge {
       this.worker = new Worker(new URL('./scanWorker.ts', import.meta.url), {
         type: 'module',
       });
+      this.worker.onerror = () => {
+        this.worker?.terminate();
+        this.worker = null;
+        for (const job of this.pending.values()) job.reject(new Error('Scan processing failed'));
+        this.pending.clear();
+      };
       this.worker.onmessage = (ev: MessageEvent<ScanWorkerResponse>) => {
         const resolver = this.pending.get(ev.data.id);
         if (resolver) {
           this.pending.delete(ev.data.id);
-          resolver(ev.data);
+          resolver.resolve(ev.data);
         }
       };
     }
@@ -36,7 +45,7 @@ class ScanWorkerBridge {
     page: number,
     scale: number,
     filters: ScanFilterSettings,
-    runScanRescue: boolean
+    runScanRescue: boolean,
   ): string {
     return [
       docId,
@@ -54,7 +63,7 @@ class ScanWorkerBridge {
     page: number,
     scale: number,
     filters: ScanFilterSettings,
-    runScanRescue: boolean
+    runScanRescue: boolean,
   ): ProcessedCanvasResult | undefined {
     const key = this.cacheKey(docId, page, scale, filters, runScanRescue);
     const hit = this.cache.get(key);
@@ -72,7 +81,7 @@ class ScanWorkerBridge {
     scale: number,
     sourceCanvas: HTMLCanvasElement,
     filters: ScanFilterSettings,
-    runScanRescue: boolean
+    runScanRescue: boolean,
   ): Promise<ProcessedCanvasResult> {
     const key = this.cacheKey(docId, page, scale, filters, runScanRescue);
     const existing = this.getCached(docId, page, scale, filters, runScanRescue);
@@ -98,7 +107,17 @@ class ScanWorkerBridge {
         cropped.height = crop.height;
         const cCtx = cropped.getContext('2d');
         if (cCtx) {
-          cCtx.drawImage(sourceCanvas, crop.x, crop.y, crop.width, crop.height, 0, 0, crop.width, crop.height);
+          cCtx.drawImage(
+            sourceCanvas,
+            crop.x,
+            crop.y,
+            crop.width,
+            crop.height,
+            0,
+            0,
+            crop.width,
+            crop.height,
+          );
           outCanvas = cropped;
         }
       }
@@ -131,8 +150,8 @@ class ScanWorkerBridge {
         buffer: imageData.data.buffer,
         options,
       };
-      const res = await new Promise<ScanWorkerResponse>((resolve) => {
-        this.pending.set(id, resolve);
+      const res = await new Promise<ScanWorkerResponse>((resolve, reject) => {
+        this.pending.set(id, { resolve, reject });
         worker.postMessage(req, [req.buffer]);
       });
       processedBuffer = res.buffer;
@@ -167,7 +186,7 @@ class ScanWorkerBridge {
           0,
           0,
           crop.width,
-          crop.height
+          crop.height,
         );
       }
     }
@@ -178,9 +197,14 @@ class ScanWorkerBridge {
   }
 
   private storeCache(key: string, result: ProcessedCanvasResult) {
-    if (this.cache.size >= this.maxCacheEntries) {
+    let pixels = result.canvas.width * result.canvas.height;
+    for (const { canvas } of this.cache.values()) pixels += canvas.width * canvas.height;
+    while (this.cache.size && (this.cache.size >= this.maxCacheEntries || pixels > 12000000)) {
       const oldestKey = this.cache.keys().next().value;
-      if (oldestKey) this.cache.delete(oldestKey);
+      if (!oldestKey) break;
+      const old = this.cache.get(oldestKey)!.canvas;
+      pixels -= old.width * old.height;
+      this.cache.delete(oldestKey);
     }
     this.cache.set(key, result);
   }

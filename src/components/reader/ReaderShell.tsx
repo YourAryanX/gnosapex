@@ -35,6 +35,10 @@ export const ReaderShell: React.FC = () => {
     pdfTotalPages,
     setPdfPage,
     stripIndex,
+    stripPoint,
+    stripBounds,
+    stripZoom,
+    stripTotalCount,
     setStripPosition,
     activePanel,
     setActivePanel,
@@ -54,8 +58,19 @@ export const ReaderShell: React.FC = () => {
     if (activeMode === 'folio') {
       return folioTotalPages <= 1 ? 1 : (folioPageIndex + right) / (folioTotalPages - 1);
     }
+    if (activeMode === 'strip')
+      return (pdfPageNumber - 1 + (stripIndex + 1) / stripTotalCount) / Math.max(1, pdfTotalPages);
     return pdfTotalPages <= 1 ? 1 : (pdfPageNumber - 1) / (pdfTotalPages - 1);
-  }, [right, activeMode, folioPageIndex, folioTotalPages, pdfPageNumber, pdfTotalPages]);
+  }, [
+    stripIndex,
+    stripTotalCount,
+    right,
+    activeMode,
+    folioPageIndex,
+    folioTotalPages,
+    pdfPageNumber,
+    pdfTotalPages,
+  ]);
 
   const progressPercent = Math.round(progressRatio * 100);
 
@@ -74,6 +89,8 @@ export const ReaderShell: React.FC = () => {
         lastFolioPage: folioPageIndex,
         lastPdfPage: pdfPageNumber,
         lastStripIndex: stripIndex,
+        stripPoint,
+        stripZoom,
         progressPercent,
       };
       void updateBookRecord(record);
@@ -87,7 +104,17 @@ export const ReaderShell: React.FC = () => {
       window.clearTimeout(persistTimerRef.current!);
       if (!useReaderStore.getState().activeBook) save();
     };
-  }, [activeBook, activeMode, folioPageIndex, pdfPageNumber, stripIndex, progressPercent, pages]);
+  }, [
+    activeBook,
+    activeMode,
+    folioPageIndex,
+    pdfPageNumber,
+    stripIndex,
+    stripPoint,
+    stripZoom,
+    progressPercent,
+    pages,
+  ]);
 
   const handleTurnPage = useCallback(
     (delta: number) => {
@@ -125,15 +152,20 @@ export const ReaderShell: React.FC = () => {
     (activeMode !== 'strip' || !b.pdfPage || b.pdfPage === pdfPageNumber) &&
     (activeMode === 'folio' && b.anchor
       ? locate(pages, b.anchor) === folioPageIndex + (kind === 'dog-ear' ? right : 0)
-      : b.positionIndex === currentPosIndex);
+      : activeMode === 'strip' && b.stripPoint && stripBounds
+        ? b.stripPoint.x >= stripBounds.x &&
+          b.stripPoint.y >= stripBounds.y &&
+          b.stripPoint.x <= stripBounds.x + stripBounds.width &&
+          b.stripPoint.y <= stripBounds.y + stripBounds.height
+        : b.positionIndex === currentPosIndex);
   const activeRibbonBookmark = useMemo(
     () => bookmarks.find((b) => match(b, 'ribbon')),
-    [bookmarks, activeMode, currentPosIndex, pages, right, pdfPageNumber],
+    [stripBounds, bookmarks, activeMode, currentPosIndex, pages, right, pdfPageNumber],
   );
 
   const activeDogEar = useMemo(
     () => bookmarks.find((b) => match(b, 'dog-ear')),
-    [bookmarks, activeMode, currentPosIndex, pages, right, pdfPageNumber],
+    [stripBounds, bookmarks, activeMode, currentPosIndex, pages, right, pdfPageNumber],
   );
 
   const toggleBookmarkKind = useCallback(
@@ -148,7 +180,12 @@ export const ReaderShell: React.FC = () => {
 
       const position =
         activeMode === 'folio' && kind === 'dog-ear' ? currentPosIndex + right : currentPosIndex;
-      const label = activeMode === 'folio' ? `Page ${position + 1}` : `PDF Page ${pdfPageNumber}`;
+      const label =
+        activeMode === 'strip'
+          ? 'PDF Page ' + pdfPageNumber + ' / Strip ' + (stripIndex + 1)
+          : activeMode === 'folio'
+            ? `Page ${position + 1}`
+            : `PDF Page ${pdfPageNumber}`;
       const next: BookmarkItem = {
         id: `bm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         bookId: activeBook.id,
@@ -156,6 +193,7 @@ export const ReaderShell: React.FC = () => {
         kind,
         mode: activeMode,
         positionIndex: position,
+        stripPoint: activeMode === 'strip' ? stripPoint : undefined,
         pdfPage: pdfPageNumber,
         anchor: activeMode === 'folio' ? startOf(pages[position]) : undefined,
         progressPercent,
@@ -171,6 +209,8 @@ export const ReaderShell: React.FC = () => {
       right,
       activeMode,
       currentPosIndex,
+      stripPoint,
+      stripBounds,
       folioPageIndex,
       pdfPageNumber,
       progressPercent,
@@ -246,6 +286,17 @@ export const ReaderShell: React.FC = () => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
 
+      if (
+        e.defaultPrevented ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.metaKey ||
+        e.isComposing ||
+        target?.isContentEditable ||
+        target?.tagName === 'SELECT' ||
+        (target?.tagName === 'BUTTON' && e.key === ' ')
+      )
+        return;
       if (activeMode === 'strip' && ['ArrowRight', 'ArrowLeft', ' '].includes(e.key)) {
         e.preventDefault();
         window.dispatchEvent(new CustomEvent('folio-strip', { detail: e.key === 'ArrowLeft' ? -1 : 1 }));
@@ -308,7 +359,7 @@ export const ReaderShell: React.FC = () => {
             isDogEared={Boolean(activeDogEar)}
           />
         )}
-        {activeMode === 'strip' && <SmartStripView onTurnPage={handleTurnPage} />}
+        {activeMode === 'strip' && <SmartStripView />}
         {activeMode === 'original' && <OriginalPageView onTurnPage={handleTurnPage} />}
       </main>
 
@@ -344,6 +395,12 @@ export const ReaderShell: React.FC = () => {
             } else if (mode === 'strip') {
               if (bm.pdfPage) setPdfPage(bm.pdfPage);
               setStripPosition(index, index + 1);
+              useReaderStore.setState({
+                stripEnd: false,
+                stripPoint: bm.stripPoint,
+                stripBounds: undefined,
+                stripZoom: 1,
+              });
             } else setPdfPage(index);
           }}
           onDeleteBookmark={(id) => {

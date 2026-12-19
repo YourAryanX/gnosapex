@@ -10,6 +10,11 @@ import type {
 } from '../types/reader';
 
 interface ReaderState {
+  stripEnd?: boolean;
+  stripPoint?: import('../types/reader').StripPoint;
+  stripBounds?: { x: number; y: number; width: number; height: number };
+  stripZoom: number;
+
   pages: FolioPage[];
   books: BookRecord[];
   activeBook: BookRecord | null;
@@ -64,6 +69,7 @@ export const useReaderStore = create<ReaderState>((set) => ({
   pdfTotalPages: 1,
   stripIndex: 0,
   stripTotalCount: 1,
+  stripZoom: 1,
   turnDirection: 'next',
   hudVisible: true,
   activePanel: 'none',
@@ -91,6 +97,11 @@ export const useReaderStore = create<ReaderState>((set) => ({
       pdfPageNumber: Math.max(1, book.lastPdfPage || 1),
       pdfTotalPages: Math.max(1, meta.pageCount),
       stripIndex: book.lastStripIndex || 0,
+      stripTotalCount: 1,
+      stripEnd: false,
+      stripPoint: book.stripPoint,
+      stripBounds: undefined,
+      stripZoom: book.stripZoom ?? 1,
       hudVisible: true,
       activePanel: 'none',
       isLoadingDoc: false,
@@ -111,7 +122,19 @@ export const useReaderStore = create<ReaderState>((set) => ({
       if (state.activeMode === activeMode) return {};
       if (state.activeMode === 'folio') {
         const source = state.pages[state.folioPageIndex]?.blocks[0]?.sourcePage;
-        return { activeMode, pdfPageNumber: source ?? state.pdfPageNumber, stripIndex: 0 };
+        return {
+          activeMode,
+          pdfPageNumber: source ?? state.pdfPageNumber,
+          ...(source === state.pdfPageNumber
+            ? {}
+            : {
+                stripEnd: false,
+                stripPoint: undefined,
+                stripIndex: 0,
+                stripBounds: undefined,
+                stripZoom: 1,
+              }),
+        };
       }
       if (activeMode === 'folio') {
         const match = (b: import('../types/reader').ReflowBlock) =>
@@ -144,6 +167,12 @@ export const useReaderStore = create<ReaderState>((set) => ({
       const clamped = Math.max(1, Math.min(page, s.pdfTotalPages));
       return {
         pdfPageNumber: clamped,
+        stripEnd: false,
+        stripPoint: undefined,
+        stripBounds: undefined,
+        stripZoom: 1,
+        stripIndex: 0,
+        stripTotalCount: 1,
         turnDirection: clamped >= s.pdfPageNumber ? 'next' : 'prev',
       };
     }),

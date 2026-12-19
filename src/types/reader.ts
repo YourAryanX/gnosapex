@@ -87,7 +87,12 @@ export interface ReflowBlock {
   sourcePage?: number; // 1-based original PDF page
 }
 
+export interface StripPoint {
+  x: number;
+  y: number;
+}
 export interface BookmarkItem {
+  stripPoint?: StripPoint;
   id: string;
   bookId: string;
   label: string;
@@ -131,6 +136,8 @@ export interface BookRecord {
   lastFolioPage: number;
   lastPdfPage: number; // 1-based
   lastStripIndex: number;
+  stripPoint?: StripPoint;
+  stripZoom?: number;
   progressPercent: number;
   pagesReadToday: number;
 }

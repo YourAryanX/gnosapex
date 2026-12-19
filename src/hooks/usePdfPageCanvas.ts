@@ -3,7 +3,7 @@ import { loadPdfProxy, type PdfDocumentProxy } from '../core/parsers/pdfParser';
 import { scanClient, type ProcessedCanvasResult } from '../core/vision/scanClient';
 import type { ScanFilterSettings } from '../types/reader';
 
-export function usePdfDocument(buffer: ArrayBuffer | null) {
+export function usePdfDocument(buffer: ArrayBuffer | null, onError?: () => void, retry = 0) {
   const [pdfDoc, setPdfDoc] = useState<PdfDocumentProxy | null>(null);
 
   useEffect(() => {
@@ -15,27 +15,31 @@ export function usePdfDocument(buffer: ArrayBuffer | null) {
       return;
     }
 
-    void loadPdfProxy(buffer).then((doc) => {
-      if (cancelled) {
-        void doc.destroy();
-        return;
-      }
-      loaded = doc;
-      setPdfDoc(doc);
-    });
+    void loadPdfProxy(buffer)
+      .then((doc) => {
+        if (cancelled) {
+          void doc.destroy();
+          return;
+        }
+        loaded = doc;
+        setPdfDoc(doc);
+      })
+      .catch(() => {
+        if (!cancelled) onError?.();
+      });
 
     return () => {
       cancelled = true;
       if (loaded) void loaded.destroy();
     };
-  }, [buffer]);
+  }, [buffer, onError, retry]);
 
   return pdfDoc;
 }
 
 export function resolveShouldRunScanRescue(
   filters: ScanFilterSettings,
-  isScannedPdf?: boolean
+  isScannedPdf?: boolean,
 ): boolean {
   const mode = filters.scanRescueMode ?? (filters.scanRescueEnabled ? 'auto' : 'off');
   if (mode === 'on') return true;
@@ -49,7 +53,7 @@ export function useProcessedPdfPage(
   pageNumber: number,
   scale: number,
   filters: ScanFilterSettings,
-  isScannedPdf?: boolean
+  isScannedPdf?: boolean,
 ) {
   const [result, setResult] = useState<ProcessedCanvasResult | null>(null);
   const [isRendering, setIsRendering] = useState(false);
