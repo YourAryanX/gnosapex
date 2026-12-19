@@ -1,5 +1,15 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { paginateBlocksForViewport, splitFixationWord, type FolioPage } from '../../core/pagination/folioPaginator';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  blockStyle,
+  gap,
+  locate,
+  startOf,
+  spreadStart,
+  paginateBlocksForViewport,
+  splitFixationWord,
+  type FolioPage,
+} from '../../core/pagination/folioPaginator';
+import { usePdfDocument } from '../../hooks/usePdfPageCanvas';
 import { FONT_FAMILY_CSS, useThemeStore } from '../../store/useThemeStore';
 import { useReaderStore } from '../../store/useReaderStore';
 import type { HighlightColor, ReflowBlock } from '../../types/reader';
@@ -93,21 +103,48 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
     };
   }, [isDesktopSpread, isLandscapeMobile, isTablet, viewport.width, viewport.height]);
 
-  const pages: FolioPage[] = useMemo(() => {
-    if (!activeMeta) return [{ index: 0, blocks: [], firstBlockIndex: 0 }];
-    return paginateBlocksForViewport(
-      activeMeta.blocks,
-      pageDims.width,
-      pageDims.height,
-      typography
-    );
-  }, [activeMeta, pageDims.width, pageDims.height, typography]);
-
-  // Keep total page count synced
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  const [fontVersion, refresh] = useState(0);
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      setBox({ width, height: height - 2 });
+    });
+    observer.observe(bodyRef.current!);
+    return () => observer.disconnect();
+  }, [folioPageIndex, isDesktopSpread]);
   useEffect(() => {
-    setFolioPage(Math.min(folioPageIndex, Math.max(0, pages.length - 1)), pages.length);
-  }, [pages.length]); // eslint-disable-line react-hooks/exhaustive-deps
-
+    let live = true;
+    const ready = () => {
+      if (live) refresh((v) => v + 1);
+    };
+    document.fonts.addEventListener('loadingdone', ready);
+    void document.fonts.ready.then(ready);
+    return () => {
+      live = false;
+      document.fonts.removeEventListener('loadingdone', ready);
+    };
+  }, [typography.fontFamily]);
+  const buffer = useReaderStore((s) => s.activeFileBuffer);
+  const pdf = usePdfDocument(
+    activeMeta?.format === 'pdf' && activeMeta.blocks.some((b) => b.type === 'image') ? buffer : null,
+  );
+  const pages: FolioPage[] = useMemo(() => {
+    if (!activeMeta || box.width <= 0 || box.height <= 0)
+      return [{ index: 0, blocks: [], firstBlockIndex: 0 }];
+    return paginateBlocksForViewport(activeMeta.blocks, box.width, box.height, typography);
+  }, [activeMeta, box.width, box.height, typography, fontVersion]);
+  useLayoutEffect(() => {
+    if (!box.width || !activeMeta) return;
+    const state = useReaderStore.getState();
+    const target = locate(pages, startOf(state.pages[state.folioPageIndex]) ?? state.activeBook?.anchor);
+    useReaderStore.setState({ pages });
+    setFolioPage(
+      spreadStart(target < 0 ? state.folioPageIndex : target, pages.length, isDesktopSpread),
+      pages.length,
+    );
+  }, [pages, isDesktopSpread, setFolioPage, activeMeta, box.width]);
   // Selection popover for Dictionary Meaning, Translation, Ink Highlighter & Marginalia
   const [selectionText, setSelectionText] = useState('');
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -172,7 +209,7 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
     touchStartRef.current = null;
 
     if (dt < 500 && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-      onTurnPage(dx < 0 ? 1 : -1);
+      onTurnPage((dx < 0 ? 1 : -1) * (isDesktopSpread ? 2 : 1));
     }
   };
 
@@ -203,39 +240,15 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
   const animClass = turnDirection === 'next' ? 'animate-page-next' : 'animate-page-prev';
 
   const renderBlock = (block: ReflowBlock, idx: number) => {
-    const stripeBg =
-      typography.alternateLineTint && idx % 2 === 1
-        ? 'rgba(128, 110, 88, 0.035)'
-        : 'transparent';
-
-    if (block.type === 'hr') {
-      return (
-        <div key={block.id} className="my-3 flex items-center justify-center gap-3 opacity-45">
-          <span className="h-px w-10 bg-current" />
-          <span className="text-xs tracking-widest">❦</span>
-          <span className="h-px w-10 bg-current" />
-        </div>
+    if (block.type === 'image') {
+      return block.src ? (
+        <img key={block.id} src={block.src} className="w-full h-full object-contain" alt={block.alt} />
+      ) : (
+        <SourcePage key={block.id} pdf={pdf} page={block.sourcePage!} />
       );
     }
-
-    if (block.type === 'image' && block.src) {
-      return (
-        <figure key={block.id} className="my-2 flex justify-center">
-          <img
-            src={block.src}
-            alt={block.alt || 'Illustration'}
-            className="max-h-56 rounded object-contain pdf-multiply-canvas"
-          />
-        </figure>
-      );
-    }
-
     const renderTextContent = (text: string) => {
       // Highlight matching saved quotes cleanly
-      const matchingHighlight = highlights.find(
-        (h) => h.quote.length > 4 && text.includes(h.quote)
-      );
-
       const renderWords = (segment: string) => {
         if (!typography.fixationAnchor) return segment;
         return segment.split(/(\s+)/).map((token, tIdx) => {
@@ -250,100 +263,79 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
         });
       };
 
-      if (matchingHighlight) {
-        const start = text.indexOf(matchingHighlight.quote);
-        const before = text.slice(0, start);
-        const hit = text.slice(start, start + matchingHighlight.quote.length);
-        const after = text.slice(start + matchingHighlight.quote.length);
-        const swatch =
-          HIGHLIGHT_SWATCHES.find((s) => s.id === matchingHighlight.color)?.bg ??
-          HIGHLIGHT_SWATCHES[0].bg;
-        return (
-          <>
-            {renderWords(before)}
-            <mark className="rounded px-0.5 text-inherit" style={{ backgroundColor: swatch }}>
-              {renderWords(hit)}
-            </mark>
-            {renderWords(after)}
-          </>
+      const base = block.offset ?? 0;
+      const at = activeMeta!.blocks.findIndex((b) => b.id === block.id);
+      let cursor = 0;
+      const pieces: React.ReactNode[] = [];
+      const ranges = highlights
+        .flatMap((h) => {
+          if (h.start && h.end) {
+            const a = activeMeta!.blocks.findIndex((b) => b.id === h.start!.id),
+              z = activeMeta!.blocks.findIndex((b) => b.id === h.end!.id);
+            if (a < 0 || at < a || at > z) return [];
+            return [
+              {
+                h,
+                start: a === at ? h.start.offset - base : 0,
+                end: z === at ? h.end.offset - base : text.length,
+              },
+            ];
+          }
+          const start = text.indexOf(h.quote);
+          return start < 0 ? [] : [{ h, start, end: start + h.quote.length }];
+        })
+        .sort((a, b) => a.start - b.start);
+      for (const r of ranges) {
+        const start = Math.max(cursor, r.start),
+          end = Math.min(text.length, r.end);
+        if (end <= start) continue;
+        pieces.push(
+          <React.Fragment key={r.h.id + 'before'}>
+            {renderWords(text.slice(cursor, start))}
+          </React.Fragment>,
+          <mark
+            key={r.h.id}
+            className="text-inherit"
+            style={{ backgroundColor: HIGHLIGHT_SWATCHES.find((s) => s.id === r.h.color)?.bg }}
+          >
+            {renderWords(text.slice(start, end))}
+          </mark>,
         );
+        cursor = end;
       }
-
-      return renderWords(text);
+      return (
+        <>
+          {pieces}
+          {renderWords(text.slice(cursor))}
+        </>
+      );
     };
-
-    if (block.type === 'h1') {
-      return (
-        <h1
-          key={block.id}
-          className="mb-3 pt-1 font-semibold tracking-tight"
-          style={{
-            fontSize: `${Math.round(typography.fontSizePx * 1.42)}px`,
-            lineHeight: 1.24,
-            color: 'var(--paper-ink)',
-          }}
-        >
-          {block.text}
-        </h1>
-      );
-    }
-
-    if (block.type === 'h2' || block.type === 'h3') {
-      return (
-        <h2
-          key={block.id}
-          className="mb-2.5 pt-1 font-semibold"
-          style={{
-            fontSize: `${Math.round(typography.fontSizePx * 1.18)}px`,
-            lineHeight: 1.3,
-            color: 'var(--paper-accent)',
-          }}
-        >
-          {block.text}
-        </h2>
-      );
-    }
-
-    if (block.type === 'blockquote') {
-      return (
-        <blockquote
-          key={block.id}
-          className="mb-3.5 border-l-2 pl-3.5 italic opacity-90"
-          style={{
-            borderColor: 'var(--paper-accent)',
-            fontSize: `${typography.fontSizePx}px`,
-            lineHeight: typography.lineHeight,
-          }}
-        >
-          {block.text ? renderTextContent(block.text) : null}
-        </blockquote>
-      );
-    }
-
+    const heading = /^h[123]$/.test(block.type);
+    const Tag = block.type === 'h1' ? 'h1' : heading ? 'h2' : 'p';
     return (
-      <p
+      <Tag
         key={block.id}
-        className="rounded-sm"
+        data-block={block.id}
+        data-offset={block.offset ?? 0}
+        dir="auto"
         style={{
-          marginBottom: `${Math.round(typography.fontSizePx * 0.72)}px`,
-          fontSize: `${typography.fontSizePx}px`,
-          lineHeight: typography.lineHeight,
-          backgroundColor: stripeBg,
-          textAlign: 'left',
-          hyphens: 'auto',
+          ...blockStyle(block, typography),
+          marginTop: idx ? gap(block, typography) : 0,
+          color: heading && block.type !== 'h1' ? 'var(--paper-accent)' : undefined,
+          background: typography.alternateLineTint && idx % 2 ? 'rgba(128,110,88,.035)' : undefined,
+          textAlign: block.type === 'hr' ? 'center' : blockStyle(block, typography).textAlign,
         }}
       >
-        {block.text ? renderTextContent(block.text) : null}
-      </p>
+        {block.type === 'hr' ? '\u2766' : heading ? block.text : renderTextContent(block.text ?? '')}
+      </Tag>
     );
   };
-
   const renderPageCard = (page: FolioPage | undefined, side: 'single' | 'left' | 'right') => {
     if (!page) {
       return (
-        <div className="folio-sheet relative flex-1 rounded-r-lg p-8 opacity-40">
+        <div className="folio-sheet relative flex-1 rounded-r-lg opacity-40">
           <div className="flex h-full items-center justify-center text-sm italic opacity-60">
-            End of volume
+            {activeMeta?.pending ? 'Preparing pages...' : 'End of volume'}
           </div>
         </div>
       );
@@ -357,7 +349,7 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
           side === 'single'
             ? 'w-full rounded-2xl sm:rounded-3xl'
             : side === 'left'
-              ? 'flex-1 rounded-l-2xl border-r'
+              ? 'flex-1 rounded-l-2xl'
               : 'flex-1 rounded-r-2xl'
         }`}
         style={{
@@ -373,9 +365,7 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
           <div
             aria-hidden="true"
             className={`pointer-events-none absolute inset-y-0 z-10 w-7 ${
-              side === 'left'
-                ? 'right-0 rotate-180 book-spine-edge-left'
-                : 'left-0 book-spine-edge-left'
+              side === 'left' ? 'right-0 rotate-180 book-spine-edge-left' : 'left-0 book-spine-edge-left'
             }`}
           />
         )}
@@ -421,13 +411,15 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
 
         {/* Content body */}
         <div
-          className="relative z-0 flex-1 overflow-hidden"
+          ref={side === 'right' ? undefined : bodyRef}
+          className="relative z-0 flex-1 min-h-0 overflow-auto"
           style={{
-            paddingLeft: `${pageDims.padX}px`,
+            fontSize: typography.fontSizePx,
+            paddingLeft: pageDims.padX,
             paddingRight: `${pageDims.padX}px`,
             paddingTop: `${pageDims.padTop}px`,
             paddingBottom: '4px',
-            maxWidth: isLandscapeMobile ? '100%' : `${typography.maxMeasureCh + 6}ch`,
+            maxWidth: 'calc(' + typography.maxMeasureCh + 'ch + ' + pageDims.padX * 2 + 'px)',
             marginInline: 'auto',
             width: '100%',
           }}
@@ -494,3 +486,40 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
     </div>
   );
 };
+
+function SourcePage({ pdf, page }: { pdf: ReturnType<typeof usePdfDocument>; page: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!pdf) return;
+    let live = true;
+    void pdf
+      .getPage(page)
+      .then(async (p) => {
+        if (!live) return;
+        const size = p.getViewport({ scale: 1 });
+        const viewport = p.getViewport({ scale: Math.min(3, 2200 / Math.max(size.width, size.height)) });
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        await p.render({ canvasContext: canvas.getContext('2d')!, viewport }).promise;
+        if (live && ref.current) {
+          const out = ref.current;
+          out.width = canvas.width;
+          out.height = canvas.height;
+          out.getContext('2d')!.drawImage(canvas, 0, 0);
+        }
+      })
+      .catch(() => {
+        if (live) setFailed(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [pdf, page]);
+  return failed ? (
+    <p>Open original page {page} in Page mode.</p>
+  ) : (
+    <canvas className="w-full h-full object-contain" ref={ref} />
+  );
+}

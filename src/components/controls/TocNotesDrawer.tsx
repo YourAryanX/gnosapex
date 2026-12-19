@@ -5,7 +5,7 @@ import type { TocEntry } from '../../types/reader';
 
 interface TocNotesDrawerProps {
   onJumpToToc: (entry: TocEntry) => void;
-  onJumpToBookmark: (mode: 'folio' | 'strip' | 'original', index: number) => void;
+  onJumpToBookmark: (bm: import('../../types/reader').BookmarkItem) => void;
   onDeleteBookmark: (id: string) => void;
   onDeleteHighlight: (id: string) => void;
   onClose: () => void;
@@ -20,7 +20,7 @@ export const TocNotesDrawer: React.FC<TocNotesDrawerProps> = ({
 }) => {
   const { activeMeta, bookmarks, highlights, activePanel } = useReaderStore();
   const [tab, setTab] = useState<'toc' | 'bookmarks' | 'notes'>(
-    activePanel === 'notes' ? 'notes' : 'toc'
+    activePanel === 'notes' ? 'notes' : 'toc',
   );
 
   return (
@@ -105,9 +105,7 @@ export const TocNotesDrawer: React.FC<TocNotesDrawerProps> = ({
                 >
                   <span className="line-clamp-2 font-medium">{entry.title}</span>
                   {entry.pageIndex !== undefined && (
-                    <span className="ml-2 shrink-0 text-[10px] opacity-55">
-                      p.{entry.pageIndex + 1}
-                    </span>
+                    <span className="ml-2 shrink-0 text-[10px] opacity-55">p.{entry.pageIndex + 1}</span>
                   )}
                 </button>
               ))
@@ -131,7 +129,7 @@ export const TocNotesDrawer: React.FC<TocNotesDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      onJumpToBookmark(bm.mode, bm.positionIndex);
+                      onJumpToBookmark(bm);
                       onClose();
                     }}
                     className="flex-1 text-left"

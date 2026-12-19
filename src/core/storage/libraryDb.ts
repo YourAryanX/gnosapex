@@ -1,7 +1,8 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { BookmarkItem, BookRecord, HighlightNote } from '../../types/reader';
+import type { ParsedDocumentMeta, BookmarkItem, BookRecord, HighlightNote } from '../../types/reader';
 
 interface GnosapexDB extends DBSchema {
+  layouts: { key: string; value: ParsedDocumentMeta };
   books: {
     key: string;
     value: BookRecord;
@@ -27,8 +28,10 @@ let dbPromise: Promise<IDBPDatabase<GnosapexDB>> | null = null;
 
 function getDb(): Promise<IDBPDatabase<GnosapexDB>> {
   if (!dbPromise) {
-    dbPromise = openDB<GnosapexDB>('gnosapex-library-db', 1, {
-      upgrade(db) {
+    dbPromise = openDB<GnosapexDB>('gnosapex-library-db', 2, {
+      upgrade(db, old) {
+        db.createObjectStore('layouts');
+        if (old >= 1) return;
         const bookStore = db.createObjectStore('books', { keyPath: 'id' });
         bookStore.createIndex('by-last-opened', 'lastOpenedAt');
 
@@ -72,7 +75,8 @@ export async function getBookFileBuffer(bookId: string): Promise<ArrayBuffer | n
 
 export async function deleteBook(bookId: string): Promise<void> {
   const db = await getDb();
-  const tx = db.transaction(['books', 'files', 'bookmarks', 'highlights'], 'readwrite');
+  const tx = db.transaction(['books', 'files', 'bookmarks', 'highlights', 'layouts'], 'readwrite');
+  await tx.objectStore('layouts').delete(bookId);
   await tx.objectStore('books').delete(bookId);
   await tx.objectStore('files').delete(bookId);
 
@@ -113,4 +117,15 @@ export async function saveHighlight(item: HighlightNote): Promise<void> {
 export async function deleteHighlight(id: string): Promise<void> {
   const db = await getDb();
   await db.delete('highlights', id);
+}
+
+export async function cachedLayout(id: string) {
+  return (await getDb()).get('layouts', id);
+}
+export async function cacheLayout(id: string, meta: ParsedDocumentMeta) {
+  try {
+    await (await getDb()).put('layouts', meta, id);
+  } catch {
+    /* A cache miss just triggers parsing on reopen. */
+  }
 }

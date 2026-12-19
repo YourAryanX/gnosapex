@@ -1,243 +1,232 @@
-import type { ReflowBlock, TypographySettings } from '../../types/reader';
+import type { ReflowBlock, TypographySettings, Anchor } from '../../types/reader';
 import { FONT_FAMILY_CSS } from '../../store/useThemeStore';
-
 export interface FolioPage {
   index: number;
   blocks: ReflowBlock[];
-  firstBlockIndex: number;
-  sourcePage?: number;
 }
-
-/**
- * Splits oversized text blocks cleanly on sentence/word boundaries so no paragraph
- * ever overflows a small mobile screen or forces internal page scrolling.
- */
-function splitLongText(text: string, maxChars: number): string[] {
-  if (text.length <= maxChars) return [text];
-
-  const parts: string[] = [];
-  let remaining = text;
-
-  while (remaining.length > maxChars) {
-    const slice = remaining.slice(0, maxChars);
-    // Prefer splitting at sentence end, then whitespace
-    let breakAt = Math.max(
-      slice.lastIndexOf('. '),
-      slice.lastIndexOf('! '),
-      slice.lastIndexOf('? ')
-    );
-    if (breakAt > maxChars * 0.45) {
-      breakAt += 1; // keep punctuation on earlier page
-    } else {
-      breakAt = slice.lastIndexOf(' ');
-      if (breakAt <= maxChars * 0.3) {
-        breakAt = maxChars;
-      }
-    }
-    parts.push(remaining.slice(0, breakAt).trim());
-    remaining = remaining.slice(breakAt).trim();
-  }
-
-  if (remaining.length > 0) {
-    parts.push(remaining);
-  }
-  return parts;
+export function spread(width: number, height: number) {
+  return width >= 1024 && height >= 520;
 }
-
-/**
- * Measures blocks against the exact available page dimensions in an offscreen
- * container and packs them into crisp, zero-scroll Folio Pages.
- */
+export function spreadStart(index: number, total: number, double: boolean) {
+  const step = double ? 2 : 1;
+  return Math.floor(Math.max(0, Math.min(index, total - 1)) / step) * step;
+}
+export function locate(pages: FolioPage[], anchor?: Anchor) {
+  if (!anchor) return -1;
+  return pages.findIndex((page) =>
+    page.blocks.some(
+      (b) =>
+        b.id === anchor.id &&
+        (b.offset ?? 0) <= anchor.offset &&
+        anchor.offset < (b.offset ?? 0) + Math.max(1, b.text?.length ?? 0),
+    ),
+  );
+}
+export function startOf(page?: FolioPage) {
+  const b = page?.blocks[0];
+  return b ? { id: b.id, offset: b.offset ?? 0, sourcePage: b.sourcePage } : undefined;
+}
+export function blockStyle(b: ReflowBlock, t: TypographySettings) {
+  const major = b.type === 'h1',
+    heading = /^h[123]$/.test(b.type),
+    quote = b.type === 'blockquote';
+  return {
+    fontFamily: FONT_FAMILY_CSS[t.fontFamily],
+    fontSize: t.fontSizePx * (major ? 1.42 : heading ? 1.18 : b.compact ? 0.87 : 1) + 'px',
+    lineHeight: heading ? 1.25 : t.lineHeight,
+    fontWeight: heading ? '600' : '400',
+    fontStyle: quote ? 'italic' : 'normal',
+    paddingLeft: quote ? '14px' : '0',
+    whiteSpace: 'pre-wrap' as const,
+    overflowWrap: 'anywhere' as const,
+    hyphens: 'manual' as const,
+    textAlign: major ? ('center' as const) : ('start' as const),
+    margin: '0',
+    paddingTop: '0',
+    paddingBottom: '0',
+  };
+}
+export function gap(b: ReflowBlock, t: TypographySettings) {
+  return Math.round(t.fontSizePx * (b.compact ? 0.38 : /^h[123]$/.test(b.type) ? 1 : 0.72));
+}
+export function splitFixationWord(word: string) {
+  const head = Array.from(word)
+    .slice(0, word.length <= 3 ? 1 : Math.min(4, Math.ceil(word.length * 0.42)))
+    .join('');
+  return { head, tail: word.slice(head.length) };
+}
 export function paginateBlocksForViewport(
-  rawBlocks: ReflowBlock[],
-  availableWidthPx: number,
-  availableHeightPx: number,
-  typography: TypographySettings
-): FolioPage[] {
-  if (rawBlocks.length === 0) {
-    return [{ index: 0, blocks: [], firstBlockIndex: 0 }];
-  }
-
-  const safeWidth = Math.max(240, Math.min(availableWidthPx, typography.maxMeasureCh * typography.fontSizePx * 0.62));
-  const safeHeight = Math.max(220, availableHeightPx);
-
-  // Estimate comfortable max characters per single page to pre-split giant paragraphs
-  const charsPerLine = Math.max(28, Math.floor(safeWidth / (typography.fontSizePx * 0.52)));
-  const linesPerPage = Math.max(6, Math.floor(safeHeight / (typography.fontSizePx * typography.lineHeight)));
-  const maxBlockChars = Math.max(180, Math.floor(charsPerLine * linesPerPage * 0.78));
-
-  const expanded: Array<{ block: ReflowBlock; origIndex: number }> = [];
-  rawBlocks.forEach((b, origIndex) => {
-    if ((b.type === 'p' || b.type === 'blockquote') && b.text && b.text.length > maxBlockChars) {
-      const chunks = splitLongText(b.text, maxBlockChars);
-      chunks.forEach((chunk, cIdx) => {
-        expanded.push({
-          origIndex,
-          block: {
-            ...b,
-            id: `${b.id}-part-${cIdx}`,
-            text: chunk,
-          },
-        });
-      });
-    } else {
-      expanded.push({ origIndex, block: b });
-    }
+  blocks: ReflowBlock[],
+  width: number,
+  height: number,
+  t: TypographySettings,
+) {
+  const host = document.createElement('div');
+  Object.assign(host.style, {
+    position: 'fixed',
+    visibility: 'hidden',
+    left: '-100000px',
+    width: width + 'px',
+    top: '0',
   });
-
-  // If DOM isn't available (e.g. unit tests), use fast deterministic metric packing
-  if (typeof document === 'undefined') {
-    return heuristicPaginate(expanded, charsPerLine, linesPerPage);
-  }
-
-  // Create offscreen measurer matching exact reader typography
-  const measurer = document.createElement('div');
-  measurer.style.position = 'fixed';
-  measurer.style.left = '-99999px';
-  measurer.style.top = '0';
-  measurer.style.visibility = 'hidden';
-  measurer.style.pointerEvents = 'none';
-  measurer.style.width = `${safeWidth}px`;
-  measurer.style.fontFamily = FONT_FAMILY_CSS[typography.fontFamily];
-  measurer.style.fontSize = `${typography.fontSizePx}px`;
-  measurer.style.lineHeight = String(typography.lineHeight);
-  measurer.style.boxSizing = 'border-box';
-
-  const els: HTMLElement[] = expanded.map(({ block }) => {
+  const nodes = blocks.map((b) => {
     const el = document.createElement('div');
-    el.style.margin = '0';
-    el.style.padding = '0';
-    if (block.type === 'h1') {
-      el.style.fontSize = `${Math.round(typography.fontSizePx * 1.45)}px`;
-      el.style.fontWeight = '600';
-      el.style.lineHeight = '1.25';
-      el.style.paddingTop = '8px';
-      el.style.paddingBottom = '12px';
-      el.textContent = block.text || '';
-    } else if (block.type === 'h2' || block.type === 'h3') {
-      el.style.fontSize = `${Math.round(typography.fontSizePx * 1.2)}px`;
-      el.style.fontWeight = '600';
-      el.style.lineHeight = '1.3';
-      el.style.paddingTop = '6px';
-      el.style.paddingBottom = '10px';
-      el.textContent = block.text || '';
-    } else if (block.type === 'hr') {
-      el.style.height = '24px';
-    } else if (block.type === 'image') {
-      el.style.height = `${Math.min(240, Math.round(safeHeight * 0.45))}px`;
-      el.style.paddingBottom = '12px';
-    } else if (block.type === 'blockquote') {
-      el.style.paddingLeft = '14px';
-      el.style.paddingBottom = '14px';
-      el.style.fontStyle = 'italic';
-      el.textContent = block.text || '';
-    } else {
-      el.style.paddingBottom = `${Math.round(typography.fontSizePx * 0.72)}px`;
-      el.textContent = block.text || '';
-    }
-    measurer.appendChild(el);
+    Object.assign(el.style, blockStyle(b, t));
+    el.dir = 'auto';
+    const text = b.text ?? (b.type === 'hr' ? '\u2766' : '');
+    if (t.fixationAnchor && !/^h[123]$/.test(b.type)) {
+      for (const word of text.split(/(\s+)/)) {
+        if (!word.trim()) {
+          el.append(word);
+          continue;
+        }
+        const { head, tail } = splitFixationWord(word);
+        const strong = document.createElement('strong');
+        strong.style.fontWeight = '600';
+        strong.textContent = head;
+        el.append(strong, tail);
+      }
+    } else el.textContent = text;
+    host.append(el);
     return el;
   });
-
-  document.body.appendChild(measurer);
-  const heights = els.map((el) => el.getBoundingClientRect().height || typography.fontSizePx * typography.lineHeight);
-  document.body.removeChild(measurer);
-
+  document.body.append(host);
   const pages: FolioPage[] = [];
-  let curBlocks: ReflowBlock[] = [];
-  let curHeight = 0;
-  let firstOrigIdx = expanded[0].origIndex;
-
-  for (let i = 0; i < expanded.length; i++) {
-    const h = heights[i];
-    const { block, origIndex } = expanded[i];
-
-    // Keep headings paired with at least the next block when possible
-    const isHeading = block.type === 'h1' || block.type === 'h2' || block.type === 'h3';
-    const nextH = i + 1 < heights.length ? heights[i + 1] : 0;
-    const orphanHeading = isHeading && curBlocks.length > 0 && curHeight + h + Math.min(nextH, 90) > safeHeight;
-
-    if ((curBlocks.length > 0 && curHeight + h > safeHeight) || orphanHeading) {
-      pages.push({
-        index: pages.length,
-        blocks: curBlocks,
-        firstBlockIndex: firstOrigIdx,
-        sourcePage: curBlocks[0]?.sourcePage,
-      });
-      curBlocks = [];
-      curHeight = 0;
-      firstOrigIdx = origIndex;
+  let used = 0,
+    items: ReflowBlock[] = [];
+  function flush() {
+    if (items.length) pages.push({ index: pages.length, blocks: items });
+    items = [];
+    used = 0;
+  }
+  try {
+    const heights = nodes.map((el, i) =>
+      blocks[i].type === 'image' ? height : el.getBoundingClientRect().height,
+    );
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i],
+        el = nodes[i],
+        text = b.text ?? '';
+      const heading = /^h[123]$/.test(b.type);
+      if (b.type === 'image') {
+        flush();
+        items.push(b);
+        flush();
+        continue;
+      }
+      if (b.breakBefore || (b.type === 'h1' && (!items.at(-1)?.chapterLabel || b.chapterLabel))) flush();
+      let space = items.length ? gap(b, t) : 0;
+      if (heading || b.type === 'hr') {
+        let group = heights[i] + space;
+        for (let j = i + 1; j < blocks.length && !blocks[j].breakBefore; j++) {
+          if (blocks[j].type === 'image') break;
+          group += gap(blocks[j], t);
+          if (!/^h[123]$/.test(blocks[j].type)) {
+            group += Math.min(heights[j], 3 * t.fontSizePx * t.lineHeight);
+            break;
+          }
+          group += heights[j];
+        }
+        if (used + group > height) {
+          flush();
+          space = 0;
+        }
+      }
+      if (used + space + heights[i] <= height) {
+        items.push(b);
+        used += space + heights[i];
+        continue;
+      }
+      if (heading && heights[i] <= height) {
+        flush();
+        items.push(b);
+        used = heights[i];
+        continue;
+      }
+      // Locate browser line endings using a range across the original text nodes.
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      const runs: { node: Node; start: number }[] = [];
+      let pos = 0;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        runs.push({ node, start: pos });
+        pos += node.textContent!.length;
+      }
+      const line = parseFloat(getComputedStyle(el).lineHeight);
+      const range = document.createRange();
+      range.setStart(el, 0);
+      const boundaries = [0];
+      for (const part of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text))
+        boundaries.push(part.index + part.segment.length);
+      function endAt(lines: number) {
+        let lo = 0,
+          hi = boundaries.length;
+        while (lo + 1 < hi) {
+          const mid = (lo + hi) >> 1,
+            offset = boundaries[mid];
+          let l = 0,
+            r = runs.length;
+          while (l + 1 < r) {
+            const k = (l + r) >> 1;
+            if (runs[k].start < offset) l = k;
+            else r = k;
+          }
+          range.setEnd(runs[l].node, offset - runs[l].start);
+          if (
+            range.getBoundingClientRect().bottom - el.getBoundingClientRect().top <=
+            lines * line + 0.5
+          )
+            lo = mid;
+          else hi = mid;
+        }
+        return boundaries[lo];
+      }
+      let offset = 0,
+        consumed = 0;
+      const total = Math.round(heights[i] / line);
+      do {
+        space = items.length ? gap(b, t) : 0;
+        let count = Math.floor((height - used - space) / line);
+        const left = total - consumed;
+        if (items.length && (count < Math.min(2, left) || (left <= 3 && count < left))) {
+          flush();
+          continue;
+        }
+        count = Math.max(1, Math.min(count, left));
+        if (left - count === 1 && count >= 3) count--;
+        let end = count >= left ? text.length : endAt(consumed + count);
+        if (end <= offset) end = boundaries.find((n) => n > offset) ?? text.length;
+        items.push({ ...b, offset, text: text.slice(offset, end) });
+        used += space + count * line;
+        offset = end;
+        consumed += count;
+        if (offset < text.length) flush();
+      } while (offset < text.length);
     }
-
-    curBlocks.push(block);
-    curHeight += h;
+    flush();
+    // Verify every fragment against its source without normalising whitespace.
+    let at = 0,
+      position = 0;
+    for (const page of pages)
+      for (const fragment of page.blocks) {
+        const original = blocks[at],
+          piece = fragment.text ?? '';
+        if (
+          !original ||
+          fragment.id !== original.id ||
+          (fragment.offset ?? 0) !== position ||
+          !(original.text ?? '').startsWith(piece, position)
+        ) {
+          return blocks.map((block, index) => ({ index, blocks: [block] }));
+        }
+        position += piece.length;
+        if (position === (original.text ?? '').length) {
+          at++;
+          position = 0;
+        }
+      }
+    if (at !== blocks.length) return blocks.map((block, index) => ({ index, blocks: [block] }));
+    return pages.length ? pages : [{ index: 0, blocks: [] }];
+  } finally {
+    host.remove();
   }
-
-  if (curBlocks.length > 0) {
-    pages.push({
-      index: pages.length,
-      blocks: curBlocks,
-      firstBlockIndex: firstOrigIdx,
-      sourcePage: curBlocks[0]?.sourcePage,
-    });
-  }
-
-  return pages.length > 0 ? pages : [{ index: 0, blocks: [], firstBlockIndex: 0 }];
-}
-
-function heuristicPaginate(
-  expanded: Array<{ block: ReflowBlock; origIndex: number }>,
-  charsPerLine: number,
-  linesPerPage: number
-): FolioPage[] {
-  const pages: FolioPage[] = [];
-  let curBlocks: ReflowBlock[] = [];
-  let usedLines = 0;
-  let firstIdx = 0;
-
-  for (const { block, origIndex } of expanded) {
-    const textLen = block.text?.length ?? 40;
-    const estLines =
-      block.type === 'hr'
-        ? 2
-        : block.type === 'image'
-          ? Math.ceil(linesPerPage * 0.45)
-          : Math.max(1, Math.ceil(textLen / charsPerLine)) + 1;
-
-    if (curBlocks.length > 0 && usedLines + estLines > linesPerPage) {
-      pages.push({
-        index: pages.length,
-        blocks: curBlocks,
-        firstBlockIndex: firstIdx,
-        sourcePage: curBlocks[0]?.sourcePage,
-      });
-      curBlocks = [];
-      usedLines = 0;
-      firstIdx = origIndex;
-    }
-    curBlocks.push(block);
-    usedLines += estLines;
-  }
-
-  if (curBlocks.length > 0) {
-    pages.push({
-      index: pages.length,
-      blocks: curBlocks,
-      firstBlockIndex: firstIdx,
-      sourcePage: curBlocks[0]?.sourcePage,
-    });
-  }
-  return pages;
-}
-
-/**
- * Formats a paragraph string into subtle fixation-anchor spans if the user enables
- * the optional Fixation Guide toggle.
- */
-export function splitFixationWord(word: string): { head: string; tail: string } {
-  const clean = word;
-  if (clean.length <= 1) return { head: clean, tail: '' };
-  if (clean.length <= 3) return { head: clean.slice(0, 1), tail: clean.slice(1) };
-  const splitAt = Math.min(4, Math.ceil(clean.length * 0.42));
-  return { head: clean.slice(0, splitAt), tail: clean.slice(splitAt) };
 }

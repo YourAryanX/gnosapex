@@ -29,7 +29,8 @@ export function decodeTxtBytes(buffer: ArrayBuffer): string {
       binarySample += String.fromCharCode(bytes[i]);
     }
     const detected = jschardet.detect(binarySample);
-    const encoding = detected?.encoding && detected.confidence > 0.5 ? detected.encoding : 'windows-1252';
+    const encoding =
+      detected?.encoding && detected.confidence > 0.5 ? detected.encoding : 'windows-1252';
     try {
       return new TextDecoder(encoding).decode(bytes);
     } catch {
@@ -56,9 +57,10 @@ export function parseTxtDocument(buffer: ArrayBuffer, fileName: string): ParsedD
 
   const flushParagraph = () => {
     if (currentParaLines.length === 0) return;
+    const preserve = currentParaLines.length >= 3 && currentParaLines.every((l) => l.length < 45);
     const joined = currentParaLines
       .map((l) => l.trim())
-      .join(' ')
+      .join(preserve ? '\n' : ' ')
       .replace(/\s{2,}/g, ' ')
       .trim();
     if (joined.length > 0) {
@@ -91,7 +93,12 @@ export function parseTxtDocument(buffer: ArrayBuffer, fileName: string): ParsedD
       trimmed.length <= 90 &&
       (isMarkdownHeading || (prevBlank && nextBlank && CHAPTER_REGEX.test(trimmed)));
 
-    if (isChapterLine) {
+    if (
+      isChapterLine ||
+      /^(foreword|preface|introduction|acknowledgements|prologue|epilogue|contents|dedication)$/i.test(
+        trimmed,
+      )
+    ) {
       flushParagraph();
       const cleanTitle = trimmed.replace(/^#{1,3}\s+/, '').trim();
       const level = trimmed.startsWith('###') ? 3 : trimmed.startsWith('##') ? 2 : 1;

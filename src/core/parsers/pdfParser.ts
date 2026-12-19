@@ -19,150 +19,240 @@ export async function loadPdfProxy(buffer: ArrayBuffer): Promise<PdfDocumentProx
  */
 export async function parsePdfDocument(
   buffer: ArrayBuffer,
-  fileName: string
+  fileName: string,
+  preview?: (meta: ParsedDocumentMeta) => void,
 ): Promise<{ meta: ParsedDocumentMeta; coverDataUrl?: string }> {
   const pdf = await loadPdfProxy(buffer);
-  const pageCount = pdf.numPages;
+  try {
+    const pageCount = pdf.numPages;
 
-  // Sample first up to 5 pages to determine if PDF is scanned vs text-rich
-  const sampleLimit = Math.min(pageCount, 5);
-  let totalSampleChars = 0;
-
-  for (let p = 1; p <= sampleLimit; p++) {
-    const page = await pdf.getPage(p);
-    const tc = await page.getTextContent();
-    for (const item of tc.items) {
-      if ('str' in item) {
-        totalSampleChars += item.str.trim().length;
+    // Render crisp cover thumbnail from page 1
+    let coverDataUrl: string | undefined;
+    try {
+      const firstPage = await pdf.getPage(1);
+      const vp = firstPage.getViewport({ scale: 0.45 });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.floor(vp.width));
+      canvas.height = Math.max(1, Math.floor(vp.height));
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await firstPage.render({ canvasContext: ctx, viewport: vp }).promise;
+        coverDataUrl = canvas.toDataURL('image/jpeg', 0.78);
       }
+    } catch {
+      coverDataUrl = undefined;
     }
-  }
 
-  const avgCharsPerPage = totalSampleChars / Math.max(1, sampleLimit);
-  const isScannedPdf = avgCharsPerPage < 55;
-
-  // Render crisp cover thumbnail from page 1
-  let coverDataUrl: string | undefined;
-  try {
-    const firstPage = await pdf.getPage(1);
-    const vp = firstPage.getViewport({ scale: 0.45 });
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.floor(vp.width));
-    canvas.height = Math.max(1, Math.floor(vp.height));
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      await firstPage.render({ canvasContext: ctx, viewport: vp }).promise;
-      coverDataUrl = canvas.toDataURL('image/jpeg', 0.78);
-    }
-  } catch {
-    coverDataUrl = undefined;
-  }
-
-  // Extract native PDF outline if available
-  const toc: TocEntry[] = [];
-  try {
-    const outline = await pdf.getOutline();
-    if (outline && outline.length > 0) {
-      const walkOutline = async (
-        items: Awaited<ReturnType<PdfDocumentProxy['getOutline']>>,
-        level: number
-      ) => {
-        if (!items) return;
-        for (const item of items) {
-          let pageIndex: number | undefined;
-          if (typeof item.dest === 'string') {
-            const dest = await pdf.getDestination(item.dest);
-            if (dest && dest[0]) {
-              pageIndex = await pdf.getPageIndex(dest[0]);
+    // Extract native PDF outline if available
+    const toc: TocEntry[] = [];
+    try {
+      const outline = await pdf.getOutline();
+      if (outline && outline.length > 0) {
+        const walkOutline = async (
+          items: Awaited<ReturnType<PdfDocumentProxy['getOutline']>>,
+          level: number,
+        ) => {
+          if (!items) return;
+          for (const item of items) {
+            let pageIndex: number | undefined;
+            if (typeof item.dest === 'string') {
+              const dest = await pdf.getDestination(item.dest);
+              if (dest && dest[0]) {
+                pageIndex = await pdf.getPageIndex(dest[0]);
+              }
+            } else if (Array.isArray(item.dest) && item.dest[0]) {
+              pageIndex = await pdf.getPageIndex(item.dest[0]);
             }
-          } else if (Array.isArray(item.dest) && item.dest[0]) {
-            pageIndex = await pdf.getPageIndex(item.dest[0]);
+            toc.push({
+              id: `pdf-toc-${toc.length}`,
+              title: item.title || 'Section',
+              level,
+              pageIndex,
+            });
+            if (item.items && item.items.length > 0 && level < 3) {
+              await walkOutline(item.items, level + 1);
+            }
           }
-          toc.push({
-            id: `pdf-toc-${toc.length}`,
-            title: item.title || 'Section',
-            level,
-            pageIndex,
-          });
-          if (item.items && item.items.length > 0 && level < 3) {
-            await walkOutline(item.items, level + 1);
-          }
-        }
-      };
-      await walkOutline(outline, 1);
+        };
+        await walkOutline(outline, 1);
+      }
+    } catch {
+      // Some PDFs have malformed outline destinations; ignore safely
     }
-  } catch {
-    // Some PDFs have malformed outline destinations; ignore safely
-  }
 
-  // Build geometric reflow blocks if text-rich (cap initial synchronous parse at 120 pages for instant open)
-  const blocks: ReflowBlock[] = [];
-  if (!isScannedPdf) {
-    const reflowLimit = Math.min(pageCount, 120);
-    for (let p = 1; p <= reflowLimit; p++) {
+    const blocks: ReflowBlock[] = [];
+    const counts = new Map<string, Set<number>>();
+    const fontCounts = new Map<number, number>();
+    const key = (g: PdfTextGlyph, h: number) =>
+      g.y > h * 0.92 || g.y < h * 0.08
+        ? (g.y > h / 2 ? 'top' : 'bottom') + g.str.trim().replace(/^\d+$/, '#')
+        : '';
+    const sample = new Set(
+      Array.from(
+        { length: Math.min(pageCount, 16) },
+        (_, i) => 1 + Math.floor((i * pageCount) / Math.min(pageCount, 16)),
+      ),
+    );
+    async function extract(p: number) {
       const page = await pdf.getPage(p);
       const vp = page.getViewport({ scale: 1 });
       const tc = await page.getTextContent();
       const glyphs: PdfTextGlyph[] = [];
+      let complex = !!vp.rotation;
       for (const item of tc.items) {
-        if ('str' in item && item.str.length > 0) {
-          glyphs.push({
-            str: item.str,
-            x: item.transform[4],
-            y: item.transform[5],
-            width: item.width,
-            height: item.height || Math.abs(item.transform[3]) || 11,
-            fontName: item.fontName,
-          });
-        }
+        if (!('str' in item) || !item.str.trim()) continue;
+        const [x, y] = vp.convertToViewportPoint(item.transform[4], item.transform[5]);
+        if (item.dir === 'rtl' || Math.abs(item.transform[1]) > 0.1) complex = true;
+        glyphs.push({
+          str: item.str,
+          x,
+          y: vp.height - y,
+          width: item.width || 1,
+          height: item.height || 11,
+          fontName: item.fontName,
+        });
       }
-      const pageBlocks = reconstructPageBlocks(glyphs, vp.width, vp.height, p);
-      for (const b of pageBlocks) {
-        blocks.push(b);
-        if (toc.length === 0 && (b.type === 'h1' || b.type === 'h2') && b.text) {
-          toc.push({
-            id: `pdf-auto-toc-${toc.length}`,
-            title: b.text,
-            level: b.type === 'h1' ? 1 : 2,
-            pageIndex: p - 1,
-            blockIndex: blocks.length - 1,
-          });
+      return { page, vp, glyphs, complex };
+    }
+    for (const p of sample) {
+      const sampled = await extract(p).catch(() => null);
+      if (!sampled) continue;
+      const { glyphs, vp, page } = sampled;
+      for (const g of glyphs) {
+        const k = key(g, vp.height);
+        if (k) {
+          if (!counts.has(k)) counts.set(k, new Set());
+          counts.get(k)!.add(p);
         }
+        const size = Math.round(g.height);
+        fontCounts.set(size, (fontCounts.get(size) ?? 0) + g.str.length);
       }
+      page.cleanup();
     }
-    if (pageCount > reflowLimit) {
-      blocks.push({
-        id: 'pdf-truncation-notice',
-        type: 'blockquote',
-        text: `Showing fast Folio reflow for the first ${reflowLimit} pages of ${pageCount}. Switch to Smart Strip or Original mode for full-length page access.`,
-      });
+    const typical = Array.from(fontCounts).sort((a, b) => b[1] - a[1])[0]?.[0];
+    const native = toc.length > 0;
+    const { OPS } = pdfjsLib;
+    const images = new Set<number>([
+      OPS.paintImageXObject,
+      OPS.paintInlineImageXObject,
+      OPS.paintImageMaskXObject,
+      OPS.paintImageXObjectRepeat,
+    ]);
+    let textPages = 0;
+    for (let p = 1; p <= pageCount; p++) {
+      const original: ReflowBlock = {
+        id: 'original-' + p,
+        type: 'image',
+        sourcePage: p,
+        breakBefore: true,
+      };
+      try {
+        const { page, vp, glyphs, complex } = await extract(p);
+        const kept = glyphs.filter((g) => {
+          if (g.str.length > 60 || /^(chapter|part)\b/i.test(g.str)) return true;
+          const k = key(g, vp.height);
+          return !k || (counts.get(k)?.size ?? 0) < Math.max(3, sample.size * 0.35);
+        });
+        const ops = await page.getOperatorList();
+        const visual =
+          complex ||
+          ops.fnArray.some((op) => images.has(op)) ||
+          ops.fnArray.filter((op) => op === OPS.constructPath).length > 15;
+        const compact =
+          p <= 12 &&
+          /copyright|ISBN|all rights reserved|cataloging-in-publication/i.test(
+            kept.map((g) => g.str).join(' '),
+          );
+        const parts = visual
+          ? []
+          : reconstructPageBlocks(kept, vp.width, vp.height, p, typical, compact);
+        if (!parts.length) {
+          blocks.push(original);
+        } else {
+          textPages++;
+          const first = parts[0],
+            prev = blocks.at(-1);
+          if (compact || prev?.compact) first.breakBefore = true;
+          if (
+            prev?.type === 'p' &&
+            first.type === 'p' &&
+            !first.breakBefore &&
+            prev.text &&
+            first.text &&
+            /\p{L}$/u.test(prev.text) &&
+            /^\p{Ll}/u.test(first.text) &&
+            !nativeStart(p)
+          ) {
+            // Keep a source marker for page navigation while joining a wrapped sentence.
+            prev.text += ' ' + first.text;
+            prev.sourceEndsAt = p;
+            parts.shift();
+          }
+          for (const b of parts) {
+            const entry = toc.find(
+              (e) =>
+                e.pageIndex === p - 1 && e.title.toLowerCase().trim() === b.text?.toLowerCase().trim(),
+            );
+            if (entry) {
+              entry.blockIndex = blocks.length;
+              b.type = entry.level === 1 ? 'h1' : 'h2';
+            }
+            if (!native && (b.type === 'h1' || b.type === 'h2') && b.text)
+              toc.push({
+                id: 'auto-' + b.id,
+                title: b.text,
+                level: b.type === 'h1' ? 1 : 2,
+                pageIndex: p - 1,
+                blockIndex: blocks.length,
+              });
+            blocks.push(b);
+          }
+        }
+        page.cleanup();
+      } catch {
+        blocks.push(original);
+      }
+      if (p === 16 && pageCount > 24 && textPages && preview)
+        preview({
+          title: fileName,
+          format: 'pdf',
+          pageCount,
+          isScannedPdf: false,
+          toc: structuredClone(toc),
+          blocks: structuredClone(blocks),
+          pending: true,
+        });
+      if (p % 8 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
     }
+    function nativeStart(p: number) {
+      return native && toc.some((e) => e.pageIndex === p - 1);
+    }
+    const isScannedPdf = textPages === 0;
+    let docTitle = fileName.replace(/\.[^.]+$/, '');
+    try {
+      const meta = await pdf.getMetadata();
+      const infoTitle = (meta.info as Record<string, unknown> | undefined)?.Title;
+      if (typeof infoTitle === 'string' && infoTitle.trim().length > 2) {
+        docTitle = infoTitle.trim();
+      }
+    } catch {
+      // keep filename fallback
+    }
+
+    return {
+      meta: {
+        title: docTitle,
+        format: 'pdf',
+        pageCount,
+        isScannedPdf,
+        toc,
+        blocks,
+      },
+      coverDataUrl,
+    };
+  } finally {
+    await pdf.destroy();
   }
-
-  let docTitle = fileName.replace(/\.[^.]+$/, '');
-  try {
-    const meta = await pdf.getMetadata();
-    const infoTitle = (meta.info as Record<string, unknown> | undefined)?.Title;
-    if (typeof infoTitle === 'string' && infoTitle.trim().length > 2) {
-      docTitle = infoTitle.trim();
-    }
-  } catch {
-    // keep filename fallback
-  }
-
-  await pdf.destroy();
-
-  return {
-    meta: {
-      title: docTitle,
-      format: 'pdf',
-      pageCount,
-      isScannedPdf,
-      toc,
-      blocks,
-    },
-    coverDataUrl,
-  };
 }

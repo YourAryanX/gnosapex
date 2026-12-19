@@ -10,9 +10,15 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { createNewBookRecord, detectFormat, parseDocumentBuffer } from '../../core/parsers/documentLoader';
+import {
+  createNewBookRecord,
+  detectFormat,
+  parseDocumentBuffer,
+} from '../../core/parsers/documentLoader';
 import { BUILT_IN_SAMPLES } from '../../core/parsers/sampleBooks';
 import {
+  cachedLayout,
+  cacheLayout,
   deleteBook,
   getBookFileBuffer,
   listBookmarks,
@@ -48,7 +54,10 @@ export const LibraryShelf: React.FC = () => {
         setLoadingState(false, 'Could not locate the stored file bytes in IndexedDB.');
         return;
       }
-      const { meta } = await parseDocumentBuffer(buffer, `${book.title}.${book.format}`, book.format);
+      const cached = await cachedLayout(book.id);
+      const meta =
+        cached ?? (await parseDocumentBuffer(buffer, book.title + '.' + book.format, book.format)).meta;
+      if (!cached && book.format === 'pdf') void cacheLayout(book.id, meta);
       const [bms, hls] = await Promise.all([listBookmarks(book.id), listHighlights(book.id)]);
       setBookmarks(bms);
       setHighlights(hls);
@@ -77,9 +86,38 @@ export const LibraryShelf: React.FC = () => {
           return;
         }
         const buffer = await file.arrayBuffer();
-        const { meta, coverDataUrl } = await parseDocumentBuffer(buffer, file.name, format);
-        const record = createNewBookRecord(file.name, file.size, format, meta, coverDataUrl);
+
+        let partial: BookRecord | undefined;
+        const { meta, coverDataUrl } = await parseDocumentBuffer(
+          buffer,
+          file.name,
+          format,
+          files.length === 1
+            ? (preview) => {
+                partial = createNewBookRecord(file.name, file.size, format, preview);
+                setActiveDocument({ book: partial, meta: preview, buffer });
+              }
+            : undefined,
+        );
+
+        const record = createNewBookRecord(
+          file.name,
+          file.size,
+          format,
+          meta,
+          coverDataUrl,
+          undefined,
+          partial?.id,
+        );
         await saveBookAndFile(record, buffer);
+        if (format === 'pdf') void cacheLayout(record.id, meta);
+        if (partial) {
+          const state = useReaderStore.getState();
+          if (state.activeBook?.id === record.id)
+            useReaderStore.setState({ activeBook: record, activeMeta: meta });
+          setBooks(await listBooks());
+          return;
+        }
         lastOpenedPayload = { book: record, meta, buffer };
       }
 
@@ -94,6 +132,7 @@ export const LibraryShelf: React.FC = () => {
         setLoadingState(false, null);
       }
     } catch (err) {
+      if (useReaderStore.getState().activeMeta?.pending) useReaderStore.getState().closeActiveDocument();
       setLoadingState(false, err instanceof Error ? err.message : 'Failed to parse document.');
     }
   };
@@ -120,7 +159,7 @@ export const LibraryShelf: React.FC = () => {
       undefined,
       sample.author,
       sample.id,
-      sample.hue
+      sample.hue,
     );
     await saveBookAndFile(record, buffer);
     setBooks(await listBooks());
@@ -198,9 +237,7 @@ export const LibraryShelf: React.FC = () => {
               title="Toggle Day Paper / Charcoal Night"
             >
               <Palette className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--paper-accent)' }} />
-              <span className="sm:hidden">
-                {paperPreset === 'charcoal-press' ? 'Night' : 'Day'}
-              </span>
+              <span className="sm:hidden">{paperPreset === 'charcoal-press' ? 'Night' : 'Day'}</span>
               <span className="hidden sm:inline">
                 {paperPreset === 'charcoal-press' ? 'Night Ink' : 'Day Paper'}
               </span>
@@ -339,9 +376,7 @@ export const LibraryShelf: React.FC = () => {
         <section>
           <div className="mb-3 flex items-center gap-1.5">
             <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--paper-accent)' }} />
-            <h2 className="text-xs font-semibold uppercase tracking-wider opacity-60">
-              Sample Books
-            </h2>
+            <h2 className="text-xs font-semibold uppercase tracking-wider opacity-60">Sample Books</h2>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             {BUILT_IN_SAMPLES.map((s) => (

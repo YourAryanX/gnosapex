@@ -14,7 +14,8 @@ export function detectFormat(fileName: string): DocumentFormat | null {
 export async function parseDocumentBuffer(
   buffer: ArrayBuffer,
   fileName: string,
-  format: DocumentFormat
+  format: DocumentFormat,
+  preview?: (meta: ParsedDocumentMeta) => void,
 ): Promise<{ meta: ParsedDocumentMeta; coverDataUrl?: string }> {
   if (format === 'txt') {
     return { meta: parseTxtDocument(buffer, fileName) };
@@ -22,7 +23,7 @@ export async function parseDocumentBuffer(
   if (format === 'docx') {
     return { meta: await parseDocxDocument(buffer, fileName) };
   }
-  return parsePdfDocument(buffer, fileName);
+  return parsePdfDocument(buffer, fileName, preview);
 }
 
 export function createNewBookRecord(
@@ -33,10 +34,9 @@ export function createNewBookRecord(
   coverDataUrl?: string,
   author?: string,
   fixedId?: string,
-  hue?: number
+  hue?: number,
 ): BookRecord {
-  const defaultMode: ReadingMode =
-    format === 'pdf' && meta.isScannedPdf ? 'strip' : 'folio';
+  const defaultMode: ReadingMode = format === 'pdf' && meta.isScannedPdf ? 'strip' : 'folio';
 
   const now = Date.now();
   return {
@@ -48,7 +48,7 @@ export function createNewBookRecord(
     addedAt: now,
     lastOpenedAt: now,
     coverDataUrl,
-    coverHue: hue ?? ((fileName.charCodeAt(0) * 37) % 360),
+    coverHue: hue ?? (fileName.charCodeAt(0) * 37) % 360,
     totalPagesEstimate: meta.pageCount,
     isScannedPdf: meta.isScannedPdf,
     lastMode: defaultMode,

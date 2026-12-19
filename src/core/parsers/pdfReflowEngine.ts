@@ -27,10 +27,7 @@ function median(values: number[], fallback: number): number {
  * Detects multi-column boundaries using a horizontal X-projection histogram.
  * Finds clean vertical whitespace gutters inside the middle 25%-75% of the page.
  */
-export function splitIntoColumns(
-  items: PdfTextGlyph[],
-  pageWidth: number
-): PdfTextGlyph[][] {
+export function splitIntoColumns(items: PdfTextGlyph[], pageWidth: number): PdfTextGlyph[][] {
   const valid = items.filter((it) => it.str.trim().length > 0 && it.width > 0);
   if (valid.length < 8 || pageWidth <= 0) return [valid];
 
@@ -83,7 +80,7 @@ export function splitIntoColumns(
     buckets[bucketIdx].push(item);
   }
 
-  const nonEmpty = buckets.filter((col) => col.length >= 4);
+  const nonEmpty = buckets.filter((col) => col.length);
   return nonEmpty.length > 0 ? nonEmpty : [valid];
 }
 
@@ -94,25 +91,21 @@ export function reconstructPageBlocks(
   rawItems: PdfTextGlyph[],
   pageWidth: number,
   pageHeight: number,
-  pageNumber: number
+  pageNumber: number,
+  bookHeight?: number,
+  compact = false,
 ): ReflowBlock[] {
   // 1. Filter out likely running headers, footers, and standalone page numbers
-  const filtered = rawItems.filter((it) => {
-    const t = it.str.trim();
-    if (!t) return false;
-    const isNearEdge = it.y > pageHeight * 0.945 || it.y < pageHeight * 0.055;
-    if (isNearEdge && t.length < 40) {
-      return false;
-    }
-    return true;
-  });
+  const filtered = rawItems.filter((it) => it.str.trim() && it.width > 0);
 
   if (filtered.length === 0) return [];
 
-  const bodyMedianHeight = median(
-    filtered.map((i) => i.height).filter((h) => h > 4 && h < 48),
-    11
-  );
+  const bodyMedianHeight =
+    bookHeight ??
+    median(
+      filtered.map((i) => i.height).filter((h) => h > 4 && h < 48),
+      11,
+    );
 
   const columns = splitIntoColumns(filtered, pageWidth);
   const blocks: ReflowBlock[] = [];
@@ -158,7 +151,9 @@ export function reconstructPageBlocks(
           y: anchorY,
           height: median(lineHeights, bodyMedianHeight),
           xStart: currentLineGlyphs[0].x,
-          xEnd: currentLineGlyphs[currentLineGlyphs.length - 1].x + currentLineGlyphs[currentLineGlyphs.length - 1].width,
+          xEnd:
+            currentLineGlyphs[currentLineGlyphs.length - 1].x +
+            currentLineGlyphs[currentLineGlyphs.length - 1].width,
           text: trimmed,
         });
       }
@@ -196,36 +191,57 @@ export function reconstructPageBlocks(
       if (paraLines.length === 0) return;
       const avgHeight = median(
         paraLines.map((l) => l.height),
-        bodyMedianHeight
+        bodyMedianHeight,
       );
 
       // Rejoin hyphenated words across line breaks
       let combined = '';
       for (let i = 0; i < paraLines.length; i++) {
         const piece = paraLines[i].text;
-        if (i > 0 && combined.endsWith('-') && /^[a-z]/.test(piece)) {
+        if (
+          i > 0 &&
+          combined.endsWith('-') &&
+          /^[a-z]/.test(piece) &&
+          !/(well|self|long|short|non|co|twenty|high|low|real|full|part|state|e|re)-$/i.test(combined)
+        ) {
           combined = combined.slice(0, -1) + piece;
         } else {
-          combined += (combined ? ' ' : '') + piece;
+          combined += (combined && !combined.endsWith('-') ? ' ' : '') + piece;
         }
       }
 
+      const label =
+        /^(chapter|part|book|section)\s+(\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i.test(
+          combined,
+        ) &&
+        combined.length < 90 &&
+        !/[.!?]$/.test(combined);
+      const opening =
+        /^(preface|introduction|foreword|prologue|epilogue|contents|table of contents|acknowledg[e]?ments|appendix|bibliography|index|dedication|about the author)$/i.test(
+          combined,
+        );
+      const major =
+        opening ||
+        label ||
+        (avgHeight >= bodyMedianHeight * 1.42 &&
+          paraLines[0].y > pageHeight * 0.55 &&
+          blocks.length === 0);
       const isHeading =
-        paraLines.length <= 3 &&
-        combined.length <= 120 &&
-        avgHeight >= bodyMedianHeight * 1.18;
+        major ||
+        (paraLines.length <= 3 &&
+          combined.length <= 120 &&
+          (avgHeight >= bodyMedianHeight * 1.18 ||
+            (/^[A-Z][A-Z :,\-]{5,}$/.test(combined) && !compact)));
 
-      const type = isHeading
-        ? avgHeight >= bodyMedianHeight * 1.42
-          ? 'h1'
-          : 'h2'
-        : 'p';
+      const type = isHeading ? (major ? 'h1' : 'h2') : 'p';
 
       blocks.push({
         id: `pdf-p${pageNumber}-b${localCounter++}`,
         type,
         text: combined,
         sourcePage: pageNumber,
+        compact,
+        chapterLabel: label,
       });
 
       paraLines = [];
@@ -244,7 +260,15 @@ export function reconstructPageBlocks(
       const isIndented = line.xStart - colLeftEdge > bodyMedianHeight * 1.15 && prev.text.length < 75;
       const largeGap = dy > medianStep * 1.38;
 
-      if (largeGap || heightChanged || isIndented) {
+      if (
+        largeGap ||
+        heightChanged ||
+        isIndented ||
+        (compact && prev.xEnd < pageWidth * 0.73) ||
+        /^(?:chapter|part)\s+\w+$/i.test(prev.text) ||
+        /^(?:[\u2022\u25aa]|\d+[.)]\s)/.test(line.text) ||
+        (columns.length === 1 && prev.xEnd < pageWidth * 0.67 && /[.!?]$/.test(prev.text))
+      ) {
         flushPara();
       }
       paraLines.push(line);

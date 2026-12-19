@@ -40,11 +40,11 @@ export const SmartStripView: React.FC<SmartStripViewProps> = ({ onTurnPage }) =>
     pdfPageNumber,
     2.1,
     scanFilters,
-    activeBook?.isScannedPdf
+    activeBook?.isScannedPdf,
   );
 
   const strips: StripRegion[] = useMemo(() => {
-    if (!result) return [];
+    if (!result || isRendering) return [];
     const ctx = result.canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return [];
     const imgData = ctx.getImageData(0, 0, result.canvas.width, result.canvas.height);
@@ -52,10 +52,10 @@ export const SmartStripView: React.FC<SmartStripViewProps> = ({ onTurnPage }) =>
     // Dynamic target strip height matched to page resolution so equations & diagrams breathe
     const targetH = Math.max(460, Math.min(760, Math.round(result.canvas.width * 0.56)));
     return sliceCanvasIntoStrips(imgData.data, result.canvas.width, result.canvas.height, targetH);
-  }, [result]);
+  }, [result, isRendering]);
 
   useEffect(() => {
-    if (strips.length > 0) {
+    if (strips.length > 0 && !isRendering) {
       if (jumpToLastOnLoadRef.current) {
         jumpToLastOnLoadRef.current = false;
         setStripPosition(strips.length - 1, strips.length);
@@ -63,7 +63,7 @@ export const SmartStripView: React.FC<SmartStripViewProps> = ({ onTurnPage }) =>
         setStripPosition(Math.min(stripIndex, strips.length - 1), strips.length);
       }
     }
-  }, [strips.length, pdfPageNumber]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [strips]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const activeStrip = strips[stripIndex] ?? strips[0];
   const stripCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -88,7 +88,7 @@ export const SmartStripView: React.FC<SmartStripViewProps> = ({ onTurnPage }) =>
       0,
       0,
       activeStrip.width,
-      activeStrip.height
+      activeStrip.height,
     );
     if (scrollAreaRef.current) {
       scrollAreaRef.current.scrollTop = 0;
@@ -97,7 +97,7 @@ export const SmartStripView: React.FC<SmartStripViewProps> = ({ onTurnPage }) =>
 
   const stepStrip = (delta: number) => {
     if (strips.length === 0) {
-      onTurnPage(delta);
+      if (!isRendering && result) onTurnPage(delta);
       return;
     }
     const next = stripIndex + delta;
@@ -117,6 +117,11 @@ export const SmartStripView: React.FC<SmartStripViewProps> = ({ onTurnPage }) =>
     }
   };
 
+  useEffect(() => {
+    const step = (e: Event) => stepStrip((e as CustomEvent<number>).detail);
+    window.addEventListener('folio-strip', step);
+    return () => window.removeEventListener('folio-strip', step);
+  });
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length !== 1) return;
     touchStartRef.current = {
@@ -244,8 +249,7 @@ export const SmartStripView: React.FC<SmartStripViewProps> = ({ onTurnPage }) =>
               className="h-1.5 rounded-full transition-all"
               style={{
                 width: idx === stripIndex ? '18px' : '6px',
-                backgroundColor:
-                  idx === stripIndex ? 'var(--paper-accent)' : 'var(--paper-border)',
+                backgroundColor: idx === stripIndex ? 'var(--paper-accent)' : 'var(--paper-border)',
               }}
             />
           ))}

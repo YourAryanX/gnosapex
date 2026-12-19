@@ -67,7 +67,17 @@ export interface TocEntry {
 
 export type ReflowBlockType = 'h1' | 'h2' | 'h3' | 'p' | 'blockquote' | 'list-item' | 'hr' | 'image';
 
+export interface Anchor {
+  id: string;
+  offset: number;
+  sourcePage?: number;
+}
 export interface ReflowBlock {
+  sourceEndsAt?: number;
+  offset?: number;
+  breakBefore?: boolean;
+  chapterLabel?: boolean;
+  compact?: boolean;
   id: string;
   type: ReflowBlockType;
   text?: string;
@@ -83,6 +93,8 @@ export interface BookmarkItem {
   label: string;
   kind: 'ribbon' | 'dog-ear';
   mode: ReadingMode;
+  anchor?: Anchor;
+  pdfPage?: number;
   positionIndex: number; // folio page, strip index, or pdf page
   progressPercent: number;
   createdAt: number;
@@ -93,6 +105,8 @@ export type HighlightColor = 'amber' | 'sage' | 'terracotta' | 'slate';
 export interface HighlightNote {
   id: string;
   bookId: string;
+  start?: Anchor;
+  end?: Anchor;
   quote: string;
   note?: string;
   color: HighlightColor;
@@ -112,6 +126,7 @@ export interface BookRecord {
   coverHue?: number;
   totalPagesEstimate: number;
   isScannedPdf?: boolean;
+  anchor?: Anchor;
   lastMode: ReadingMode;
   lastFolioPage: number;
   lastPdfPage: number; // 1-based
@@ -129,6 +144,7 @@ export interface ZoomLockState {
 }
 
 export interface ParsedDocumentMeta {
+  pending?: boolean;
   title: string;
   format: DocumentFormat;
   pageCount: number;

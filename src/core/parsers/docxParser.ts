@@ -7,7 +7,7 @@ import type { ParsedDocumentMeta, ReflowBlock, TocEntry } from '../../types/read
  */
 export async function parseDocxDocument(
   buffer: ArrayBuffer,
-  fileName: string
+  fileName: string,
 ): Promise<ParsedDocumentMeta> {
   const result = await mammoth.convertToHtml({ arrayBuffer: buffer.slice(0) });
   const html = result.value || '';
@@ -81,27 +81,36 @@ export async function parseDocxDocument(
         return;
       }
 
-      if (tag === 'p' || tag === 'table') {
-        // Extract any inline images inside paragraphs first
-        const imgs = el.querySelectorAll('img');
-        imgs.forEach((img) => {
-          const src = img.getAttribute('src');
-          if (src) {
-            pushBlock({
-              type: 'image',
-              src,
-              alt: img.getAttribute('alt') || 'Document illustration',
-            });
-          }
-        });
-
-        const text = (el.textContent || '').trim();
-        if (text) {
-          pushBlock({ type: 'p', text });
+      if (tag === 'table') {
+        for (const row of Array.from(el.querySelectorAll('tr'))) {
+          pushBlock({
+            type: 'p',
+            compact: true,
+            text: Array.from(row.children)
+              .map((c) => c.textContent)
+              .join('  |  '),
+          });
         }
         return;
       }
-
+      if (tag === 'p') {
+        let text = '';
+        const flush = () => {
+          if (text.trim()) pushBlock({ type: 'p', text: text.trim() });
+          text = '';
+        };
+        function collect(n: Node) {
+          if (n.nodeType === 3) text += n.textContent;
+          else if (n instanceof Element && n.tagName === 'IMG') {
+            flush();
+            walk(n);
+          } else if (n instanceof Element && n.tagName === 'BR') text += '\n';
+          else n.childNodes.forEach(collect);
+        }
+        collect(el);
+        flush();
+        return;
+      }
       // Recurse into generic wrapper containers
       Array.from(el.children).forEach(walk);
     };

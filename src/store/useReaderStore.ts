@@ -1,3 +1,4 @@
+import type { FolioPage } from '../core/pagination/folioPaginator';
 import { create } from 'zustand';
 import type {
   BookmarkItem,
@@ -9,6 +10,7 @@ import type {
 } from '../types/reader';
 
 interface ReaderState {
+  pages: FolioPage[];
   books: BookRecord[];
   activeBook: BookRecord | null;
   activeMeta: ParsedDocumentMeta | null;
@@ -50,6 +52,7 @@ interface ReaderState {
 }
 
 export const useReaderStore = create<ReaderState>((set) => ({
+  pages: [],
   books: [],
   activeBook: null,
   activeMeta: null,
@@ -79,6 +82,7 @@ export const useReaderStore = create<ReaderState>((set) => ({
   setBooks: (books) => set({ books }),
   setActiveDocument: ({ book, meta, buffer }) =>
     set({
+      pages: [],
       activeBook: book,
       activeMeta: meta,
       activeFileBuffer: buffer,
@@ -94,6 +98,7 @@ export const useReaderStore = create<ReaderState>((set) => ({
     }),
   closeActiveDocument: () =>
     set({
+      pages: [],
       activeBook: null,
       activeMeta: null,
       activeFileBuffer: null,
@@ -101,7 +106,29 @@ export const useReaderStore = create<ReaderState>((set) => ({
       bookmarks: [],
       highlights: [],
     }),
-  setActiveMode: (activeMode) => set({ activeMode }),
+  setActiveMode: (activeMode) =>
+    set((state) => {
+      if (state.activeMode === activeMode) return {};
+      if (state.activeMode === 'folio') {
+        const source = state.pages[state.folioPageIndex]?.blocks[0]?.sourcePage;
+        return { activeMode, pdfPageNumber: source ?? state.pdfPageNumber, stripIndex: 0 };
+      }
+      if (activeMode === 'folio') {
+        const match = (b: import('../types/reader').ReflowBlock) =>
+          !!b.sourcePage &&
+          b.sourcePage <= state.pdfPageNumber &&
+          (b.sourceEndsAt ?? b.sourcePage) >= state.pdfPageNumber;
+        const index = state.pages.findIndex((p) => p.blocks.some(match));
+        const block = state.activeMeta?.blocks.find(match);
+        if (index >= 0) return { activeMode, folioPageIndex: index };
+        if (block && state.activeBook)
+          return {
+            activeMode,
+            activeBook: { ...state.activeBook, anchor: { id: block.id, offset: 0 } },
+          };
+      }
+      return { activeMode };
+    }),
   setFolioPage: (index, total) =>
     set((s) => {
       const nextTotal = total ?? s.folioTotalPages;
