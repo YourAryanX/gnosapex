@@ -2,23 +2,23 @@
 
 @keyframes pageTurnNext {
   0% {
-    opacity: 0.65;
-    transform: perspective(1400px) translate3d(26px, 0, 0) rotateY(-1.8deg) scale(0.988);
+    opacity: 0.82;
+    transform: translate3d(34px, 0, 0) scale(0.992);
   }
   100% {
     opacity: 1;
-    transform: perspective(1400px) translate3d(0, 0, 0) rotateY(0deg) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes pageTurnPrev {
   0% {
-    opacity: 0.65;
-    transform: perspective(1400px) translate3d(-26px, 0, 0) rotateY(1.8deg) scale(0.988);
+    opacity: 0.82;
+    transform: translate3d(-34px, 0, 0) scale(0.992);
   }
   100% {
     opacity: 1;
-    transform: perspective(1400px) translate3d(0, 0, 0) rotateY(0deg) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
@@ -57,8 +57,8 @@
 
 @keyframes pageTurnNextMobile {
   0% {
-    opacity: 0.9;
-    transform: translate3d(18px, 0, 0);
+    opacity: 0.86;
+    transform: translate3d(26px, 0, 0);
   }
   100% {
     opacity: 1;
@@ -68,8 +68,8 @@
 
 @keyframes pageTurnPrevMobile {
   0% {
-    opacity: 0.9;
-    transform: translate3d(-18px, 0, 0);
+    opacity: 0.86;
+    transform: translate3d(-26px, 0, 0);
   }
   100% {
     opacity: 1;
@@ -81,23 +81,23 @@
   will-change: transform, opacity;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  animation: pageTurnNext 240ms var(--ease-apple);
+  animation: pageTurnNext 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .animate-page-prev {
   will-change: transform, opacity;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  animation: pageTurnPrev 240ms var(--ease-apple);
+  animation: pageTurnPrev 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Avoid 3D perspective() + rotateY() flickering under fixed mix-blend-mode overlays on mobile GPUs */
+/* Smooth 2D slide on mobile GPUs (no 3D perspective/rotateY flicker) */
 @media (max-width: 768px) {
   .animate-page-next {
-    animation: pageTurnNextMobile 190ms var(--ease-apple);
+    animation: pageTurnNextMobile 230ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .animate-page-prev {
-    animation: pageTurnPrevMobile 190ms var(--ease-apple);
+    animation: pageTurnPrevMobile 230ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 

@@ -36,6 +36,8 @@ export const OriginalPageView: React.FC<OriginalPageViewProps> = ({ onTurnPage }
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const scrollWrapRef = useRef<HTMLDivElement | null>(null);
+  const touchMovedRef = useRef(false);
+  const touchOriginRef = useRef<{ x: number; y: number } | null>(null);
 
   // Paint processed canvas
   useEffect(() => {
@@ -143,7 +145,29 @@ export const OriginalPageView: React.FC<OriginalPageViewProps> = ({ onTurnPage }
         ref={scrollWrapRef}
         onScroll={handleScrollSync}
         onDoubleClick={handleDoubleClick}
+        onTouchStart={(e) => {
+          touchMovedRef.current = e.touches.length > 1;
+          touchOriginRef.current =
+            e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+        }}
+        onTouchMove={(e) => {
+          const o = touchOriginRef.current;
+          if (!o || e.touches.length > 1) {
+            touchMovedRef.current = true;
+            return;
+          }
+          if (Math.hypot(e.touches[0].clientX - o.x, e.touches[0].clientY - o.y) > 10) {
+            touchMovedRef.current = true;
+          }
+        }}
         onClick={(e) => {
+          if (touchMovedRef.current) {
+            touchMovedRef.current = false;
+            return;
+          }
+          const browserZoomed =
+            typeof window !== 'undefined' && (window.visualViewport?.scale ?? 1) > 1.04;
+          if (browserZoomed) return;
           const rect = e.currentTarget.getBoundingClientRect();
           const relX = (e.clientX - rect.left) / rect.width;
           if (zoomLock.scale <= 1.05) {

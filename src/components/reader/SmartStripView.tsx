@@ -240,7 +240,11 @@ export function SmartStripView() {
     window.addEventListener('folio-strip', handler);
     return () => window.removeEventListener('folio-strip', handler);
   }, [go, index]);
-  const start = useRef<{ x: number; y: number; at: number } | null>(null);
+  const isBrowserZoomed = () =>
+    typeof window !== 'undefined' && (window.visualViewport?.scale ?? 1) > 1.04;
+  const [dragX, setDragX] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const start = useRef<{ x: number; y: number; at: number; axis: 'none' | 'h' | 'v' } | null>(null);
   const suppress = useRef(0);
   const firstDot = Math.max(0, Math.min(index - 5, strips.length - 11));
   const scale = (strip?.scale ?? 1) * stripZoom;
@@ -311,29 +315,71 @@ export function SmartStripView() {
           }
           style={{ touchAction: stripZoom > 1 ? 'auto' : 'pan-y pinch-zoom' }}
           onTouchStart={(e) => {
+            if (e.touches.length !== 1 || stripZoom > 1 || isBrowserZoomed()) {
+              start.current = null;
+              suppress.current = Date.now() + 600;
+              if (isDragging) {
+                setIsDragging(false);
+                setDragX(0);
+              }
+              return;
+            }
             const t = e.touches[0];
-            start.current =
-              e.touches.length === 1 && stripZoom === 1
-                ? { x: t.clientX, y: t.clientY, at: Date.now() }
-                : null;
-            if (!start.current) suppress.current = Date.now() + 600;
+            start.current = { x: t.clientX, y: t.clientY, at: Date.now(), axis: 'none' };
+          }}
+          onTouchMove={(e) => {
+            const origin = start.current;
+            if (!origin) return;
+            if (e.touches.length !== 1 || stripZoom > 1 || isBrowserZoomed()) {
+              start.current = null;
+              suppress.current = Date.now() + 600;
+              setIsDragging(false);
+              setDragX(0);
+              return;
+            }
+            const dx = e.touches[0].clientX - origin.x;
+            const dy = e.touches[0].clientY - origin.y;
+            if (origin.axis === 'none') {
+              if (Math.hypot(dx, dy) < 8) return;
+              origin.axis = Math.abs(dx) > Math.abs(dy) * 1.25 ? 'h' : 'v';
+              if (origin.axis === 'h') {
+                setIsDragging(true);
+                suppress.current = Date.now() + 550;
+              }
+            }
+            if (origin.axis !== 'h') return;
+            const atStart = index <= 0 && page <= 1 && dx > 0;
+            const atEnd = index >= strips.length - 1 && page >= total && dx < 0;
+            setDragX(atStart || atEnd ? dx * 0.24 : dx * 0.85);
           }}
           onTouchCancel={() => {
             start.current = null;
             suppress.current = Date.now() + 500;
+            setIsDragging(false);
+            setDragX(0);
           }}
           onTouchEnd={(e) => {
             const origin = start.current;
             start.current = null;
-            if (!origin || e.touches.length || !e.changedTouches.length) return;
+            if (isDragging) setIsDragging(false);
+            if (!origin || e.touches.length || !e.changedTouches.length || isBrowserZoomed() || stripZoom > 1) {
+              setDragX(0);
+              return;
+            }
             const dx = e.changedTouches[0].clientX - origin.x,
               dy = e.changedTouches[0].clientY - origin.y;
+            const dt = Math.max(1, Date.now() - origin.at);
+            const velocity = Math.abs(dx) / dt;
             if (Math.hypot(dx, dy) > 10) suppress.current = Date.now() + 550;
-            if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4 && Date.now() - origin.at < 600)
-              go(index + (dx < 0 ? 1 : -1));
+            const threshold = Math.min(84, (area.current?.clientWidth || 340) * 0.22);
+            const shouldTurn =
+              (origin.axis === 'h' || (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.35)) &&
+              (Math.abs(dx) >= threshold || (velocity > 0.45 && Math.abs(dx) > 28));
+            setDragX(0);
+            if (shouldTurn) go(index + (dx < 0 ? 1 : -1));
           }}
           onClick={(e) => {
-            if (Date.now() < suppress.current || issue || !loaded || stripZoom > 1) return;
+            if (Date.now() < suppress.current || issue || !loaded || stripZoom > 1 || isBrowserZoomed()) return;
             const rect = e.currentTarget.getBoundingClientRect();
             const x = (e.clientX - rect.left) / rect.width;
             if (x < 0.22 || x > 0.78) go(index + (x < 0.22 ? -1 : 1));
@@ -380,7 +426,7 @@ export function SmartStripView() {
                   className={
                     'pdf-multiply-canvas m-auto max-w-none shrink-0 ' +
                     (loaded
-                      ? shouldAnimate
+                      ? !isDragging && shouldAnimate
                         ? turnDirection === 'next'
                           ? 'animate-page-next'
                           : 'animate-page-prev'
@@ -392,6 +438,10 @@ export function SmartStripView() {
                     height: strip ? Math.floor(strip.height * scale) : 0,
                     maxWidth: stripZoom <= 1 ? '100%' : undefined,
                     maxHeight: stripZoom <= 1 ? '100%' : undefined,
+                    transform: dragX !== 0 ? `translate3d(${dragX}px, 0, 0)` : undefined,
+                    transition: isDragging
+                      ? 'none'
+                      : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
                   }}
                 />
               </div>

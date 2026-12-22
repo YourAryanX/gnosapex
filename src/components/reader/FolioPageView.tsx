@@ -188,10 +188,22 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
       useReaderStore.setState({ pages });
     }
   }, [pages, isDesktopSpread, activeMeta, box.width]);
+  const isBrowserZoomed = () =>
+    typeof window !== 'undefined' && (window.visualViewport?.scale ?? 1) > 1.04;
+
   // Selection popover for Dictionary Meaning, Translation, Ink Highlighter & Marginalia
   const [selectionText, setSelectionText] = useState('');
+  const [dragX, setDragX] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const touchStartRef = useRef<{
+    x: number;
+    y: number;
+    time: number;
+    axis: 'none' | 'h' | 'v';
+  } | null>(null);
+  const multiTouchUntilRef = useRef(0);
+  const suppressClickUntilRef = useRef(0);
 
   const captureActiveSelection = () => {
     const selObj = window.getSelection();
@@ -236,27 +248,101 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
-    if (e.touches.length !== 1) return;
+    // Multi-touch pinch zoom: abort any page swipe and apply short cooldown
+    if (e.touches.length !== 1 || isBrowserZoomed()) {
+      multiTouchUntilRef.current = Date.now() + 420;
+      touchStartRef.current = null;
+      if (isDragging) {
+        setIsDragging(false);
+        setDragX(0);
+      }
+      return;
+    }
+    if (Date.now() < multiTouchUntilRef.current) return;
     touchStartRef.current = {
       x: e.touches[0].clientX,
       y: e.touches[0].clientY,
       time: Date.now(),
+      axis: 'none',
     };
   };
 
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (!touchStartRef.current || e.changedTouches.length !== 1) return;
-    const dx = e.changedTouches[0].clientX - touchStartRef.current.x;
-    const dy = e.changedTouches[0].clientY - touchStartRef.current.y;
-    const dt = Date.now() - touchStartRef.current.time;
-    touchStartRef.current = null;
+  const handleTouchMove = (e: React.TouchEvent) => {
+    const start = touchStartRef.current;
+    if (!start) return;
+    if (e.touches.length !== 1 || isBrowserZoomed()) {
+      multiTouchUntilRef.current = Date.now() + 420;
+      touchStartRef.current = null;
+      setIsDragging(false);
+      setDragX(0);
+      return;
+    }
+    const dx = e.touches[0].clientX - start.x;
+    const dy = e.touches[0].clientY - start.y;
+    if (start.axis === 'none') {
+      if (Math.hypot(dx, dy) < 8) return;
+      start.axis = Math.abs(dx) > Math.abs(dy) * 1.25 ? 'h' : 'v';
+      if (start.axis === 'h') {
+        setIsDragging(true);
+        suppressClickUntilRef.current = Date.now() + 420;
+      }
+    }
+    if (start.axis !== 'h') return;
 
-    if (dt < 500 && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-      onTurnPage((dx < 0 ? 1 : -1) * (isDesktopSpread ? 2 : 1));
+    const step = isDesktopSpread ? 2 : 1;
+    const atStart = folioPageIndex <= 0 && dx > 0;
+    const atEnd = folioPageIndex + step >= pages.length && dx < 0;
+    // Physical rubber-band resistance at book boundaries
+    setDragX(atStart || atEnd ? dx * 0.24 : dx * 0.85);
+  };
+
+  const handleTouchCancel = () => {
+    touchStartRef.current = null;
+    setIsDragging(false);
+    setDragX(0);
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (isDragging) setIsDragging(false);
+    if (!start || e.changedTouches.length !== 1 || isBrowserZoomed()) {
+      setDragX(0);
+      return;
+    }
+    if (Date.now() < multiTouchUntilRef.current) {
+      setDragX(0);
+      return;
+    }
+
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    const dt = Math.max(1, Date.now() - start.time);
+    const velocity = Math.abs(dx) / dt;
+
+    if (Math.hypot(dx, dy) > 10) {
+      suppressClickUntilRef.current = Date.now() + 420;
+    }
+
+    const threshold = Math.min(88, (containerRef.current?.clientWidth || 360) * 0.22);
+    const shouldTurn =
+      (start.axis === 'h' || (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.35)) &&
+      (Math.abs(dx) >= threshold || (velocity > 0.45 && Math.abs(dx) > 28));
+
+    setDragX(0);
+    if (shouldTurn) {
+      const step = isDesktopSpread ? 2 : 1;
+      const dir = dx < 0 ? 1 : -1;
+      const targetIdx = folioPageIndex + dir * step;
+      if (targetIdx >= 0 && targetIdx < pages.length) {
+        onTurnPage(dir * step);
+      }
     }
   };
 
   const handleSurfaceClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (Date.now() < suppressClickUntilRef.current || Date.now() < multiTouchUntilRef.current) return;
+    if (isBrowserZoomed()) return;
     const sel = window.getSelection()?.toString().trim();
     if (sel && sel.length > 2) return;
     if (selectionText) {
@@ -496,13 +582,27 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
       className="relative flex h-full w-full items-center justify-center"
       onMouseUp={handleMouseUp}
       onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchCancel={handleTouchCancel}
       onTouchEnd={handleTouchEnd}
       onClick={handleSurfaceClick}
     >
       {/* Spread / Single Page Container */}
       <div
         key={`${folioPageIndex}-${isDesktopSpread ? '2p' : '1p'}`}
-        className={`folio-sheet-wrap relative flex h-full w-full items-stretch justify-center ${animClass}`}
+        className={`folio-sheet-wrap relative flex h-full w-full items-stretch justify-center ${
+          isDragging ? '' : animClass
+        }`}
+        style={
+          dragX !== 0 || isDragging
+            ? {
+                transform: `translate3d(${dragX}px, 0, 0)`,
+                transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+              }
+            : {
+                transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+              }
+        }
       >
         {isDesktopSpread ? (
           <div className="relative flex h-full w-full items-stretch rounded-xl shadow-2xl">
