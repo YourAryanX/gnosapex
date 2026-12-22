@@ -15,6 +15,7 @@ import {
   detectFormat,
   parseDocumentBuffer,
 } from '../../core/parsers/documentLoader';
+import { isGarbledPdfText } from '../../core/parsers/pdfTextSanity';
 import { BUILT_IN_SAMPLES } from '../../core/parsers/sampleBooks';
 import {
   cachedLayout,
@@ -55,9 +56,14 @@ export const LibraryShelf: React.FC = () => {
         return;
       }
       const cached = await cachedLayout(book.id);
+      const cachedHasGarbled =
+        book.format === 'pdf' &&
+        cached?.blocks?.some((b) => b.text && isGarbledPdfText(b.text));
       const meta =
-        cached ?? (await parseDocumentBuffer(buffer, book.title + '.' + book.format, book.format)).meta;
-      if (!cached && book.format === 'pdf') void cacheLayout(book.id, meta);
+        cached && !cachedHasGarbled
+          ? cached
+          : (await parseDocumentBuffer(buffer, book.title + '.' + book.format, book.format)).meta;
+      if ((!cached || cachedHasGarbled) && book.format === 'pdf') void cacheLayout(book.id, meta);
       const [bms, hls] = await Promise.all([listBookmarks(book.id), listHighlights(book.id)]);
       setBookmarks(bms);
       setHighlights(hls);

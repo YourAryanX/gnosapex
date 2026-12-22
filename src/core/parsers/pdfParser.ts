@@ -2,6 +2,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { ParsedDocumentMeta, ReflowBlock, TocEntry } from '../../types/reader';
 import { reconstructPageBlocks, type PdfTextGlyph } from './pdfReflowEngine';
+import { isGarbledPdfText } from './pdfTextSanity';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -156,15 +157,16 @@ export async function parsePdfDocument(
           return !k || (counts.get(k)?.size ?? 0) < Math.max(3, sample.size * 0.35);
         });
         const ops = await page.getOperatorList();
+        const pageSampleText = kept.map((g) => g.str).join(' ');
+        const garbled = isGarbledPdfText(pageSampleText);
         const visual =
+          garbled ||
           complex ||
           ops.fnArray.some((op) => images.has(op)) ||
           ops.fnArray.filter((op) => op === OPS.constructPath).length > 15;
         const compact =
           p <= 12 &&
-          /copyright|ISBN|all rights reserved|cataloging-in-publication/i.test(
-            kept.map((g) => g.str).join(' '),
-          );
+          /copyright|ISBN|all rights reserved|cataloging-in-publication/i.test(pageSampleText);
         const parts = visual
           ? []
           : reconstructPageBlocks(kept, vp.width, vp.height, p, typical, compact);

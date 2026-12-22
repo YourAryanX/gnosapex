@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { decodeTxtBytes, parseTxtDocument } from '../parsers/txtParser';
 import { reconstructPageBlocks, splitIntoColumns, type PdfTextGlyph } from '../parsers/pdfReflowEngine';
+import { isGarbledPdfText } from '../parsers/pdfTextSanity';
 
 describe('TXT Parser & Encoding Detection', () => {
   it('decodes UTF-8 BOM and extracts chapters + unwraps hard-wrapped paragraphs', () => {
@@ -73,5 +74,17 @@ describe('PDF Geometric Reflow Engine', () => {
     ];
     const blocks = reconstructPageBlocks(glyphs, 400, 800, 1);
     expect(blocks[0].text).toBe('typography');
+  });
+
+  it('detects garbled shifted-ToUnicode PDF text while allowing normal prose', () => {
+    const garbled =
+      '3UHIDFH =(52 72 21( (9(5< 020(17 ,1 %86,1(66 KDSSHQV RQO\\ RQFH 7KH QH[W %LOO *DWHV ZLOO QRW EXLOG DQ RSHUDWLQJ V\\VWHP';
+    const normal =
+      'Every moment in business happens only once. The next Bill Gates will not build an operating system. The next Larry Page or Sergey Brin won’t make a search engine.';
+    const allCapsHeading = 'PREFACE: ZERO TO ONE — NOTES ON STARTUPS AND THE FUTURE';
+
+    expect(isGarbledPdfText(garbled)).toBe(true);
+    expect(isGarbledPdfText(normal)).toBe(false);
+    expect(isGarbledPdfText(allCapsHeading)).toBe(false);
   });
 });
