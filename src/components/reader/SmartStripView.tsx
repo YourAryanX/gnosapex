@@ -70,13 +70,24 @@ export function SmartStripView() {
   const area = useRef<HTMLDivElement>(null);
   const screen = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const stripZoomRef = useRef(stripZoom);
+  stripZoomRef.current = stripZoom;
   useLayoutEffect(() => {
+    const el = area.current;
+    if (!el) return;
     const observer = new ResizeObserver(([entry]) => {
-      const width = Math.floor(entry.contentRect.width),
-        height = Math.floor(entry.contentRect.height);
-      setSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
+      // Ignore scrollbar-driven resize events while zoomed in so strips never re-slice/shake
+      if (stripZoomRef.current > 1) return;
+      const width = Math.floor(entry.contentRect.width);
+      const height = Math.floor(entry.contentRect.height);
+      if (width <= 0 || height <= 0) return;
+      setSize((prev) =>
+        Math.abs(prev.width - width) < 2 && Math.abs(prev.height - height) < 2
+          ? prev
+          : { width, height },
+      );
     });
-    observer.observe(area.current!);
+    observer.observe(el);
     return () => observer.disconnect();
   }, []);
   const strips = useMemo(
@@ -123,6 +134,16 @@ export function SmartStripView() {
     retry,
   ].join(':');
   const loaded = !!strip && ready === key && !error && !failed;
+  const hasShownRef = useRef(false);
+  const lastNavKeyRef = useRef('');
+  const navKey = page + '-' + index;
+  const shouldAnimate = loaded && hasShownRef.current && lastNavKeyRef.current !== navKey;
+  useEffect(() => {
+    if (loaded) {
+      hasShownRef.current = true;
+      lastNavKeyRef.current = navKey;
+    }
+  }, [loaded, navKey]);
   const recent = useMemo(() => new Map<string, HTMLCanvasElement>(), [doc]);
   useEffect(() => {
     if (!layout || !strip || !doc || failed) return;
@@ -272,7 +293,9 @@ export function SmartStripView() {
         </div>
         <div
           ref={area}
-          className="relative min-h-0 flex-1 overflow-auto"
+          className={
+            'relative min-h-0 flex-1 ' + (stripZoom > 1 ? 'overflow-auto' : 'overflow-hidden')
+          }
           style={{ touchAction: stripZoom > 1 ? 'auto' : 'pan-y pinch-zoom' }}
           onTouchStart={(e) => {
             const t = e.touches[0];
@@ -330,7 +353,13 @@ export function SmartStripView() {
                   <Loader2 size={18} className="animate-spin" /> Preparing strips...
                 </div>
               )}
-              <div className="flex min-h-full min-w-full w-max">
+              <div
+                className={
+                  stripZoom > 1
+                    ? 'flex min-h-full min-w-full w-max'
+                    : 'flex h-full w-full items-center justify-center overflow-hidden'
+                }
+              >
                 <canvas
                   ref={screen}
                   key={page + '-' + index}
@@ -338,14 +367,18 @@ export function SmartStripView() {
                   className={
                     'pdf-multiply-canvas m-auto max-w-none shrink-0 ' +
                     (loaded
-                      ? turnDirection === 'next'
-                        ? 'animate-page-next'
-                        : 'animate-page-prev'
+                      ? shouldAnimate
+                        ? turnDirection === 'next'
+                          ? 'animate-page-next'
+                          : 'animate-page-prev'
+                        : ''
                       : 'invisible')
                   }
                   style={{
                     width: strip ? Math.floor(strip.width * scale) : 0,
                     height: strip ? Math.floor(strip.height * scale) : 0,
+                    maxWidth: stripZoom <= 1 ? '100%' : undefined,
+                    maxHeight: stripZoom <= 1 ? '100%' : undefined,
                   }}
                 />
               </div>
