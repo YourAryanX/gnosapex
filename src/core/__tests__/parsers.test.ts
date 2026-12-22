@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { decodeTxtBytes, parseTxtDocument } from '../parsers/txtParser';
 import { reconstructPageBlocks, splitIntoColumns, type PdfTextGlyph } from '../parsers/pdfReflowEngine';
-import { isGarbledPdfText } from '../parsers/pdfTextSanity';
+import { detectPdfTextShift, isGarbledPdfText, shiftPdfText } from '../parsers/pdfTextSanity';
 
 describe('TXT Parser & Encoding Detection', () => {
   it('decodes UTF-8 BOM and extracts chapters + unwraps hard-wrapped paragraphs', () => {
@@ -86,5 +86,9 @@ describe('PDF Geometric Reflow Engine', () => {
     expect(isGarbledPdfText(garbled)).toBe(true);
     expect(isGarbledPdfText(normal)).toBe(false);
     expect(isGarbledPdfText(allCapsHeading)).toBe(false);
+
+    const delta = detectPdfTextShift(garbled);
+    expect(delta).toBe(29);
+    expect(shiftPdfText(garbled, delta!)).toContain('Preface ZERO TO ONE Every moment in business');
   });
 });

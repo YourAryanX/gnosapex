@@ -66,3 +66,102 @@ export function isGarbledPdfText(text: string): boolean {
 
   return false;
 }
+
+const COMMON_PROSE_WORDS = new Set([
+  'the',
+  'and',
+  'to',
+  'of',
+  'in',
+  'is',
+  'it',
+  'that',
+  'for',
+  'you',
+  'with',
+  'are',
+  'not',
+  'be',
+  'on',
+  'as',
+  'from',
+  'this',
+  'but',
+  'by',
+  'or',
+  'an',
+  'will',
+  'one',
+]);
+
+/**
+ * Applies a constant ASCII character shift (and common PDF ligature/apostrophe fixes)
+ * to recover text from PDFs with a shifted ToUnicode CMap.
+ */
+export function shiftPdfText(text: string, delta: number): string {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= 33 && code <= 126) {
+      const shifted = code + delta;
+      out += shifted >= 32 && shifted <= 126 ? String.fromCharCode(shifted) : text[i];
+    } else if (delta === 29 && code === 0x00b6) {
+      // Shifted PDFs with +29 offset commonly map right-apostrophe (’) to pilcrow (¶)
+      out += '’';
+    } else {
+      out += text[i];
+    }
+  }
+  return out;
+}
+
+/**
+ * Detects if garbled PDF text is caused by a uniform ASCII character shift (e.g. -29)
+ * and returns the recovery delta, or null if the text cannot be cleanly decoded.
+ */
+export function detectPdfTextShift(sampleText: string): number | null {
+  if (!isGarbledPdfText(sampleText)) return null;
+
+  let bestDelta: number | null = null;
+  let bestScore = 0;
+
+  for (let delta = -45; delta <= 45; delta++) {
+    if (delta === 0) continue;
+
+    let valid = true;
+    for (let i = 0; i < sampleText.length; i++) {
+      const code = sampleText.charCodeAt(i);
+      if (code >= 33 && code <= 126) {
+        const s = code + delta;
+        if (s < 32 || s > 126) {
+          valid = false;
+          break;
+        }
+      }
+    }
+    if (!valid) continue;
+
+    const candidate = shiftPdfText(sampleText, delta);
+    if (isGarbledPdfText(candidate)) continue;
+
+    const words = candidate.trim().split(/\s+/);
+    let cleanWords = 0;
+    let commonHits = 0;
+    for (const raw of words) {
+      const core = raw.replace(/^[("'“‘-]+|[.,!?;:"'”’)-]+$/g, '');
+      if (core.length < 2) continue;
+      if (/^[A-Za-z’'-]+$/.test(core)) {
+        cleanWords++;
+        if (COMMON_PROSE_WORDS.has(core.toLowerCase())) commonHits++;
+      }
+    }
+
+    const score = cleanWords + commonHits * 4;
+    if (cleanWords >= Math.max(4, words.length * 0.55) && score > bestScore) {
+      bestScore = score;
+      bestDelta = delta;
+    }
+  }
+
+  return bestDelta;
+}

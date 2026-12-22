@@ -569,6 +569,6 @@ function SourcePage({ pdf, page }: { pdf: ReturnType<typeof usePdfDocument>; pag
   return failed ? (
     <p>Open original page {page} in Page mode.</p>
   ) : (
-    <canvas className="w-full h-full object-contain" ref={ref} />
+    <canvas className="pdf-multiply-canvas h-full w-full object-contain" ref={ref} />
   );
 }

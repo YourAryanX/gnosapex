@@ -152,6 +152,7 @@ export interface ZoomLockState {
 
 export interface ParsedDocumentMeta {
   pending?: boolean;
+  parserVersion?: number;
   title: string;
   format: DocumentFormat;
   pageCount: number;

@@ -2,7 +2,9 @@ import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { ParsedDocumentMeta, ReflowBlock, TocEntry } from '../../types/reader';
 import { reconstructPageBlocks, type PdfTextGlyph } from './pdfReflowEngine';
-import { isGarbledPdfText } from './pdfTextSanity';
+import { detectPdfTextShift, isGarbledPdfText, shiftPdfText } from './pdfTextSanity';
+
+export const PDF_PARSER_VERSION = 2;
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -158,7 +160,12 @@ export async function parsePdfDocument(
         });
         const ops = await page.getOperatorList();
         const pageSampleText = kept.map((g) => g.str).join(' ');
-        const garbled = isGarbledPdfText(pageSampleText);
+        const shiftDelta = detectPdfTextShift(pageSampleText);
+        const workingGlyphs =
+          shiftDelta !== null
+            ? kept.map((g) => ({ ...g, str: shiftPdfText(g.str, shiftDelta) }))
+            : kept;
+        const garbled = shiftDelta === null && isGarbledPdfText(pageSampleText);
         const visual =
           garbled ||
           complex ||
@@ -166,10 +173,12 @@ export async function parsePdfDocument(
           ops.fnArray.filter((op) => op === OPS.constructPath).length > 15;
         const compact =
           p <= 12 &&
-          /copyright|ISBN|all rights reserved|cataloging-in-publication/i.test(pageSampleText);
+          /copyright|ISBN|all rights reserved|cataloging-in-publication/i.test(
+            shiftDelta !== null ? shiftPdfText(pageSampleText, shiftDelta) : pageSampleText,
+          );
         const parts = visual
           ? []
-          : reconstructPageBlocks(kept, vp.width, vp.height, p, typical, compact);
+          : reconstructPageBlocks(workingGlyphs, vp.width, vp.height, p, typical, compact);
         if (!parts.length) {
           blocks.push(original);
         } else {
@@ -218,6 +227,7 @@ export async function parsePdfDocument(
       }
       if (p === 16 && pageCount > 24 && textPages && preview)
         preview({
+          parserVersion: PDF_PARSER_VERSION,
           title: fileName,
           format: 'pdf',
           pageCount,
@@ -245,6 +255,7 @@ export async function parsePdfDocument(
 
     return {
       meta: {
+        parserVersion: PDF_PARSER_VERSION,
         title: docTitle,
         format: 'pdf',
         pageCount,
