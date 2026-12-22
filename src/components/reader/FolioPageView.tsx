@@ -457,10 +457,10 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
           </button>
         )}
 
-        {/* Content body */}
+        {/* Content body — no z-0 so pdf-multiply-canvas blends cleanly onto .folio-sheet */}
         <div
           ref={side === 'right' ? undefined : bodyRef}
-          className="relative z-0 flex-1 min-h-0 overflow-auto"
+          className="relative flex-1 min-h-0 overflow-auto"
           style={{
             fontSize: typography.fontSizePx,
             paddingLeft: pageDims.padX,
@@ -538,37 +538,59 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
 
 function SourcePage({ pdf, page }: { pdf: ReturnType<typeof usePdfDocument>; page: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const [failed, setFailed] = useState(false);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   useEffect(() => {
     if (!pdf) return;
     let live = true;
+    setStatus('loading');
+    const out = ref.current;
+    if (out) {
+      out.width = 0;
+      out.height = 0;
+    }
     void pdf
       .getPage(page)
       .then(async (p) => {
         if (!live) return;
         const size = p.getViewport({ scale: 1 });
-        const viewport = p.getViewport({ scale: Math.min(3, 2200 / Math.max(size.width, size.height)) });
+        const maxDim = typeof window !== 'undefined' && window.innerWidth < 640 ? 1500 : 2100;
+        const viewport = p.getViewport({
+          scale: Math.min(2.5, maxDim / Math.max(size.width, size.height)),
+        });
         const canvas = document.createElement('canvas');
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
-        await p.render({ canvasContext: canvas.getContext('2d')!, viewport }).promise;
-        if (live && ref.current) {
-          const out = ref.current;
-          out.width = canvas.width;
-          out.height = canvas.height;
-          out.getContext('2d')!.drawImage(canvas, 0, 0);
+        canvas.width = Math.max(1, Math.floor(viewport.width));
+        canvas.height = Math.max(1, Math.floor(viewport.height));
+        try {
+          await p.render({ canvasContext: canvas.getContext('2d')!, viewport }).promise;
+          if (live && ref.current) {
+            const dest = ref.current;
+            dest.width = canvas.width;
+            dest.height = canvas.height;
+            dest.getContext('2d')!.drawImage(canvas, 0, 0);
+            setStatus('ready');
+          }
+        } finally {
+          // Immediately free mobile GPU backing store
+          canvas.width = 0;
+          canvas.height = 0;
         }
       })
       .catch(() => {
-        if (live) setFailed(true);
+        if (live) setStatus('error');
       });
     return () => {
       live = false;
     };
   }, [pdf, page]);
-  return failed ? (
-    <p>Open original page {page} in Page mode.</p>
-  ) : (
-    <canvas className="pdf-multiply-canvas h-full w-full object-contain" ref={ref} />
+  if (status === 'error') {
+    return <p className="text-center text-sm opacity-70">Open original page {page} in Page mode.</p>;
+  }
+  return (
+    <div className="relative flex h-full w-full items-center justify-center">
+      {status === 'loading' && (
+        <span className="pointer-events-none absolute text-xs opacity-50">Loading page {page}…</span>
+      )}
+      <canvas className="pdf-multiply-canvas h-full w-full object-contain" ref={ref} />
+    </div>
   );
 }

@@ -4,7 +4,7 @@ import type { ParsedDocumentMeta, ReflowBlock, TocEntry } from '../../types/read
 import { reconstructPageBlocks, type PdfTextGlyph } from './pdfReflowEngine';
 import { detectPdfTextShift, isGarbledPdfText, shiftPdfText } from './pdfTextSanity';
 
-export const PDF_PARSER_VERSION = 2;
+export const PDF_PARSER_VERSION = 3;
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -88,6 +88,7 @@ export async function parsePdfDocument(
     const blocks: ReflowBlock[] = [];
     const counts = new Map<string, Set<number>>();
     const fontCounts = new Map<number, number>();
+    const fontSamples = new Map<string, string[]>();
     const key = (g: PdfTextGlyph, h: number) =>
       g.y > h * 0.92 || g.y < h * 0.08
         ? (g.y > h / 2 ? 'top' : 'bottom') + g.str.trim().replace(/^\d+$/, '#')
@@ -131,9 +132,54 @@ export async function parsePdfDocument(
         }
         const size = Math.round(g.height);
         fontCounts.set(size, (fontCounts.get(size) ?? 0) + g.str.length);
+        if (g.fontName) {
+          let list = fontSamples.get(g.fontName);
+          if (!list) {
+            list = [];
+            fontSamples.set(g.fontName, list);
+          }
+          if (list.length < 300) list.push(g.str);
+        }
       }
       page.cleanup();
     }
+    // Detect broken/shifted ToUnicode encoding per PDF font using pooled sample text
+    const fontShifts = new Map<string, number | null>();
+    for (const [name, list] of fontSamples) {
+      fontShifts.set(name, detectPdfTextShift(list.join(' ')));
+    }
+    // Fallback dominant shift for short heading/italic fonts that share the same encoding bug
+    const shiftTallies = new Map<number, number>();
+    for (const d of fontShifts.values()) {
+      if (d !== null) shiftTallies.set(d, (shiftTallies.get(d) ?? 0) + 1);
+    }
+    const dominantShift = Array.from(shiftTallies.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+
+    const decodeGlyphs = (glyphs: PdfTextGlyph[]): PdfTextGlyph[] => {
+      // Check any font not yet seen in the initial sample
+      const localByFont = new Map<string, string[]>();
+      for (const g of glyphs) {
+        if (g.fontName && !fontShifts.has(g.fontName)) {
+          let list = localByFont.get(g.fontName);
+          if (!list) {
+            list = [];
+            localByFont.set(g.fontName, list);
+          }
+          list.push(g.str);
+        }
+      }
+      for (const [name, list] of localByFont) {
+        fontShifts.set(name, detectPdfTextShift(list.join(' ')));
+      }
+      const fallbackShift =
+        dominantShift ?? detectPdfTextShift(glyphs.map((g) => g.str).join(' '));
+      return glyphs.map((g) => {
+        const specific = g.fontName ? fontShifts.get(g.fontName) ?? null : null;
+        const delta =
+          specific ?? (fallbackShift !== null && isGarbledPdfText(g.str) ? fallbackShift : null);
+        return delta !== null ? { ...g, str: shiftPdfText(g.str, delta) } : g;
+      });
+    };
     const typical = Array.from(fontCounts).sort((a, b) => b[1] - a[1])[0]?.[0];
     const native = toc.length > 0;
     const { OPS } = pdfjsLib;
@@ -159,23 +205,20 @@ export async function parsePdfDocument(
           return !k || (counts.get(k)?.size ?? 0) < Math.max(3, sample.size * 0.35);
         });
         const ops = await page.getOperatorList();
-        const pageSampleText = kept.map((g) => g.str).join(' ');
-        const shiftDelta = detectPdfTextShift(pageSampleText);
-        const workingGlyphs =
-          shiftDelta !== null
-            ? kept.map((g) => ({ ...g, str: shiftPdfText(g.str, shiftDelta) }))
-            : kept;
-        const garbled = shiftDelta === null && isGarbledPdfText(pageSampleText);
-        const visual =
-          garbled ||
-          complex ||
-          ops.fnArray.some((op) => images.has(op)) ||
-          ops.fnArray.filter((op) => op === OPS.constructPath).length > 15;
+        const hasImages = ops.fnArray.some((op) => images.has(op));
+        const pathCount = ops.fnArray.filter((op) => op === OPS.constructPath).length;
+        // Skip truly blank spacer pages (no text, no images, no meaningful vector art)
+        if (kept.length === 0 && !hasImages && pathCount <= 2) {
+          page.cleanup();
+          continue;
+        }
+        const workingGlyphs = decodeGlyphs(kept);
+        const decodedSampleText = workingGlyphs.map((g) => g.str).join(' ');
+        const garbled = isGarbledPdfText(decodedSampleText);
+        const visual = garbled || complex || hasImages || pathCount > 15;
         const compact =
           p <= 12 &&
-          /copyright|ISBN|all rights reserved|cataloging-in-publication/i.test(
-            shiftDelta !== null ? shiftPdfText(pageSampleText, shiftDelta) : pageSampleText,
-          );
+          /copyright|ISBN|all rights reserved|cataloging-in-publication/i.test(decodedSampleText);
         const parts = visual
           ? []
           : reconstructPageBlocks(workingGlyphs, vp.width, vp.height, p, typical, compact);

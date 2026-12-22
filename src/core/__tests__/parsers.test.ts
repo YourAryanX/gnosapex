@@ -79,16 +79,25 @@ describe('PDF Geometric Reflow Engine', () => {
   it('detects garbled shifted-ToUnicode PDF text while allowing normal prose', () => {
     const garbled =
       '3UHIDFH =(52 72 21( (9(5< 020(17 ,1 %86,1(66 KDSSHQV RQO\\ RQFH 7KH QH[W %LOO *DWHV ZLOO QRW EXLOG DQ RSHUDWLQJ V\\VWHP';
+    const garbledWithStray =
+      garbled + ' e \u0011 ,I \\RX DUH FRS\\LQJ WKHVH JX\\V \\RX DUHQ\u00b6W OHDUQLQJ IURP WKHP';
+    const garbledWithControls =
+      'KRZ WR GR WDNHV WKH ZRUOG IURP \u0013 WR \u0014\u0011 DGGLQJ PRUH RI VR';
     const normal =
       'Every moment in business happens only once. The next Bill Gates will not build an operating system. The next Larry Page or Sergey Brin won’t make a search engine.';
     const allCapsHeading = 'PREFACE: ZERO TO ONE — NOTES ON STARTUPS AND THE FUTURE';
 
     expect(isGarbledPdfText(garbled)).toBe(true);
+    expect(isGarbledPdfText(garbledWithStray)).toBe(true);
+    expect(isGarbledPdfText(garbledWithControls)).toBe(true);
     expect(isGarbledPdfText(normal)).toBe(false);
     expect(isGarbledPdfText(allCapsHeading)).toBe(false);
 
-    const delta = detectPdfTextShift(garbled);
-    expect(delta).toBe(29);
-    expect(shiftPdfText(garbled, delta!)).toContain('Preface ZERO TO ONE Every moment in business');
+    expect(detectPdfTextShift(garbled)).toBe(29);
+    expect(detectPdfTextShift(garbledWithStray)).toBe(29);
+    expect(detectPdfTextShift(garbledWithControls)).toBe(29);
+    expect(shiftPdfText(garbled, 29)).toContain('Preface ZERO TO ONE EVERY MOMENT IN BUSINESS happens only once');
+    expect(shiftPdfText(garbledWithStray, 29)).toContain('aren’t learning from them');
+    expect(shiftPdfText(garbledWithControls, 29)).toContain('from 0 to 1.');
   });
 });
