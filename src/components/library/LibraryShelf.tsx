@@ -178,7 +178,7 @@ export const LibraryShelf: React.FC = () => {
 
   return (
     <div
-      className="relative min-h-full w-full overflow-y-auto px-4 pt-5 pb-16 sm:px-8 sm:pt-8"
+      className="relative min-h-full w-full overflow-y-auto pt-[calc(20px+var(--safe-top))] pr-[calc(16px+var(--safe-right))] pb-[calc(64px+var(--safe-bottom))] pl-[calc(16px+var(--safe-left))] sm:pt-[calc(32px+var(--safe-top))] sm:pr-[calc(32px+var(--safe-right))] sm:pl-[calc(32px+var(--safe-left))]"
       onDragOver={(e) => {
         e.preventDefault();
         setIsDragging(true);

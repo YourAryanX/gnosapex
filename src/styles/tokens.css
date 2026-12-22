@@ -24,6 +24,37 @@
   /* Paper Grain */
   --grain-opacity: 0.045;
   --warmth-tint: rgba(255, 196, 120, 0);
+
+  /* Safe-area insets (notches, Dynamic Island, rounded corners, gesture bars) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  /* Responsive reader chrome clearances */
+  --hud-top-clearance: 48px;
+  --hud-bottom-clearance: 48px;
+  --hud-edge-gap: 8px;
+  --sheet-radius: 20px;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --hud-top-clearance: 60px;
+    --hud-bottom-clearance: 58px;
+    --hud-edge-gap: 12px;
+    --sheet-radius: 24px;
+  }
+}
+
+/* Mobile Horizontal (Landscape): override sm: desktop spacing when height is scarce */
+@media (orientation: landscape) and (max-height: 520px) {
+  :root {
+    --hud-top-clearance: 42px;
+    --hud-bottom-clearance: 40px;
+    --hud-edge-gap: 6px;
+    --sheet-radius: 16px;
+  }
 }
 
 /* ==========================================================================

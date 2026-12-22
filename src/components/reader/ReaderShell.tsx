@@ -350,7 +350,7 @@ export const ReaderShell: React.FC = () => {
         </div>
       )}
       {/* Main Reading Viewport */}
-      <main className="relative z-10 flex flex-1 items-center justify-center overflow-hidden pt-11 pb-11 sm:pt-14 sm:pb-14">
+      <main className="reader-main relative z-10 flex flex-1 min-h-0 items-center justify-center overflow-hidden">
         {activeMode === 'folio' && (
           <FolioPageView
             onTurnPage={handleTurnPage}

@@ -147,3 +147,59 @@
     0 1px 2px rgba(0, 0, 0, 0.4),
     0 16px 40px -12px rgba(0, 0, 0, 0.65);
 }
+
+/* Responsive Reader Chrome Utilities (Height-aware for Mobile Landscape) */
+.reader-main {
+  padding-top: calc(var(--hud-top-clearance) + var(--safe-top));
+  padding-bottom: calc(var(--hud-bottom-clearance) + var(--safe-bottom));
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+.hud-top-bar {
+  top: calc(var(--hud-edge-gap) + var(--safe-top));
+  left: calc(10px + var(--safe-left));
+  right: calc(10px + var(--safe-right));
+}
+
+.hud-bottom-dock {
+  bottom: calc(var(--hud-edge-gap) + var(--safe-bottom));
+}
+
+.landscape-sheet {
+  border-radius: var(--sheet-radius);
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .hud-top-bar {
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+  }
+  .hud-top-meta {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .hud-bottom-dock {
+    padding-top: 3px !important;
+    padding-bottom: 3px !important;
+  }
+  .strip-card-pad {
+    padding: 6px 10px 4px !important;
+  }
+  .strip-dots-row {
+    height: 14px !important;
+    margin-top: 2px !important;
+  }
+  .original-zoom-pill {
+    top: calc(46px + var(--safe-top)) !important;
+    right: calc(10px + var(--safe-right)) !important;
+  }
+  .control-sheet-pos {
+    bottom: calc(46px + var(--safe-bottom)) !important;
+    max-height: calc(100dvh - 58px - var(--safe-top) - var(--safe-bottom)) !important;
+    padding: 12px 14px !important;
+  }
+}

@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { isDesktopSpreadView, isMobileLandscape } from '../../core/layout/viewport';
 import {
   blockStyle,
   gap,
@@ -59,60 +60,40 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
   const { typography, scanFilters } = useThemeStore();
   const viewport = useViewportBox();
 
-  const isLandscapeMobile = viewport.height < 520 && viewport.width >= 500;
-  const isDesktopSpread = viewport.width >= 1024 && !isLandscapeMobile;
-  const isTablet = viewport.width >= 640 && !isDesktopSpread && !isLandscapeMobile;
+  const landscapeMobile = isMobileLandscape(viewport.width, viewport.height);
+  const isDesktopSpread = isDesktopSpreadView(viewport.width, viewport.height);
+  const isTablet = viewport.width >= 640 && !isDesktopSpread && !landscapeMobile;
 
-  // Compute exact available inner reading box so pages NEVER overflow or collide with HUD
+  // Compute exact available inner reading width & padding; height fills <main> dynamically
   const pageDims = useMemo(() => {
     if (isDesktopSpread) {
-      const sheetW = Math.min(540, Math.floor((viewport.width - 140) / 2));
-      const sheetH = Math.max(320, viewport.height - 136);
       return {
-        sheetW,
-        sheetH,
-        width: sheetW - 72,
-        height: sheetH - 64,
+        sheetW: 1100,
         padX: 36,
         padTop: 28,
       };
     }
-    if (isLandscapeMobile) {
-      const sheetW = Math.min(780, viewport.width - 36);
-      const sheetH = Math.max(180, viewport.height - 108);
+    if (landscapeMobile) {
       return {
-        sheetW,
-        sheetH,
-        width: sheetW - 56,
-        height: sheetH - 44,
+        sheetW: Math.min(840, viewport.width - 20),
         padX: 28,
-        padTop: 18,
+        padTop: 12,
       };
     }
     if (isTablet) {
-      const sheetW = Math.min(640, viewport.width - 64);
-      const sheetH = Math.max(320, viewport.height - 128);
       return {
-        sheetW,
-        sheetH,
-        width: sheetW - 64,
-        height: sheetH - 60,
+        sheetW: Math.min(680, viewport.width - 48),
         padX: 32,
-        padTop: 26,
+        padTop: 24,
       };
     }
-    // Mobile portrait
-    const sheetW = Math.max(280, viewport.width - 20);
-    const sheetH = Math.max(240, viewport.height - 124);
+    // Mobile portrait (tiny 320px through large 440px phones)
     return {
-      sheetW,
-      sheetH,
-      width: sheetW - 40,
-      height: sheetH - 54,
-      padX: 20,
-      padTop: 22,
+      sheetW: Math.max(280, viewport.width - 16),
+      padX: viewport.width < 360 ? 16 : 20,
+      padTop: 18,
     };
-  }, [isDesktopSpread, isLandscapeMobile, isTablet, viewport.width, viewport.height]);
+  }, [isDesktopSpread, landscapeMobile, isTablet, viewport.width]);
 
   const bodyRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ width: 0, height: 0 });
@@ -389,16 +370,15 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
 
     return (
       <article
-        className={`folio-sheet relative flex flex-col justify-between overflow-hidden ${
+        className={`folio-sheet landscape-sheet relative flex h-full flex-col justify-between overflow-hidden ${
           side === 'single'
-            ? 'w-full rounded-2xl sm:rounded-3xl'
+            ? 'w-full'
             : side === 'left'
-              ? 'flex-1 rounded-l-2xl'
-              : 'flex-1 rounded-r-2xl'
+              ? 'flex-1 rounded-r-none'
+              : 'flex-1 rounded-l-none'
         }`}
         style={{
           maxWidth: side === 'single' ? `${pageDims.sheetW}px` : undefined,
-          height: `${pageDims.sheetH}px`,
           borderColor: 'var(--paper-border)',
           fontFamily: FONT_FAMILY_CSS[typography.fontFamily],
           filter: hasFilter
@@ -475,7 +455,9 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
 
         {/* Minimal Folio Page Number */}
         <footer
-          className="relative z-10 flex items-center justify-end px-5 pb-2.5 text-[11px] tracking-wide opacity-45"
+          className={`relative z-10 flex items-center justify-end px-5 text-[11px] tracking-wide opacity-45 ${
+            landscapeMobile ? 'pb-1.5 text-[10px]' : 'pb-2.5'
+          }`}
           style={{ fontFamily: 'var(--ui-font)' }}
         >
           <span className="tabular-nums">
@@ -489,7 +471,9 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
   return (
     <div
       ref={containerRef}
-      className="relative flex h-full w-full items-center justify-center px-2 py-2 sm:px-6"
+      className={`relative flex h-full w-full items-center justify-center px-2 sm:px-6 ${
+        landscapeMobile ? 'py-1' : 'py-2'
+      }`}
       onMouseUp={handleMouseUp}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
@@ -498,11 +482,11 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
       {/* Spread / Single Page Container */}
       <div
         key={`${folioPageIndex}-${isDesktopSpread ? '2p' : '1p'}`}
-        className={`relative flex w-full items-center justify-center ${animClass}`}
+        className={`relative flex h-full w-full items-stretch justify-center ${animClass}`}
         style={{ maxWidth: isDesktopSpread ? '1100px' : `${pageDims.sheetW}px` }}
       >
         {isDesktopSpread ? (
-          <div className="relative flex w-full items-stretch shadow-2xl rounded-xl">
+          <div className="relative flex h-full w-full items-stretch rounded-xl shadow-2xl">
             {renderPageCard(currentLeftPage, 'left')}
             {/* Central Book Spine Gutter */}
             {scanFilters.spineShadow && (

@@ -27,7 +27,7 @@ export const PaperFilterStudio: React.FC<PaperFilterStudioProps> = ({ isPdf, onC
   return (
     <aside
       onClick={(e) => e.stopPropagation()}
-      className="themed-surface animate-sheet-up fixed inset-x-3 bottom-16 z-50 max-h-[calc(100vh-100px)] overflow-y-auto p-4 sm:inset-x-auto sm:right-6 sm:bottom-20 sm:w-[370px] sm:p-5"
+      className="themed-surface control-sheet-pos animate-sheet-up fixed right-[calc(12px+var(--safe-right))] bottom-[calc(54px+var(--safe-bottom))] left-[calc(12px+var(--safe-left))] z-50 max-h-[calc(100dvh-76px-var(--safe-top)-var(--safe-bottom))] overflow-y-auto p-4 sm:left-auto sm:right-[calc(24px+var(--safe-right))] sm:bottom-[calc(72px+var(--safe-bottom))] sm:w-[370px] sm:p-5"
     >
       <div className="mb-3.5 flex items-center justify-between">
         <h3 className="text-sm font-semibold">Paper Studio</h3>

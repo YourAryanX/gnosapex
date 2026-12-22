@@ -26,7 +26,7 @@ export const TocNotesDrawer: React.FC<TocNotesDrawerProps> = ({
   return (
     <aside
       onClick={(e) => e.stopPropagation()}
-      className="themed-surface animate-drawer-left fixed inset-y-3 left-3 z-50 flex w-[88vw] max-w-[355px] flex-col overflow-hidden p-4"
+      className="themed-surface animate-drawer-left fixed top-[calc(10px+var(--safe-top))] bottom-[calc(10px+var(--safe-bottom))] left-[calc(10px+var(--safe-left))] z-50 flex w-[88vw] max-w-[355px] flex-col overflow-hidden p-4"
     >
       <div className="mb-3 flex items-center justify-between">
         <h3 className="text-sm font-semibold truncate">{activeMeta?.title}</h3>

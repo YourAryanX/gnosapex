@@ -98,7 +98,7 @@ export const OriginalPageView: React.FC<OriginalPageViewProps> = ({ onTurnPage }
       {/* Compact Floating Zoom-Lock Pill */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="themed-pill fixed top-14 right-3 z-30 flex items-center gap-1.5 px-2.5 py-1 text-xs sm:top-16 sm:right-4 sm:py-1.5"
+        className="themed-pill original-zoom-pill fixed top-[calc(50px+var(--safe-top))] right-[calc(10px+var(--safe-right))] z-30 flex items-center gap-1.5 px-2.5 py-1 text-xs sm:top-[calc(64px+var(--safe-top))] sm:right-[calc(16px+var(--safe-right))] sm:py-1.5"
       >
         <button
           type="button"
@@ -154,7 +154,7 @@ export const OriginalPageView: React.FC<OriginalPageViewProps> = ({ onTurnPage }
             toggleHud();
           }
         }}
-        className="folio-sheet relative flex h-[calc(100vh-106px)] w-full max-w-[820px] items-start justify-center overflow-auto rounded-3xl p-3 sm:p-6"
+        className="folio-sheet landscape-sheet strip-card-pad relative flex h-full w-full max-w-[860px] items-start justify-center overflow-auto p-2.5 sm:p-5"
         style={{
           filter:
             scanFilters.pageBrightness !== 1 || scanFilters.pageContrast !== 1

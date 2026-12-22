@@ -233,9 +233,9 @@ export function SmartStripView() {
   const scale = (strip?.scale ?? 1) * stripZoom;
   const issue = failed || error || loadError;
   return (
-    <div className="flex w-full h-full items-center justify-center p-2 sm:px-6">
+    <div className="flex h-full w-full items-center justify-center p-1.5 sm:px-6 sm:py-2">
       <div
-        className="folio-sheet relative flex h-full w-full max-w-[780px] flex-col overflow-hidden rounded-3xl p-3.5 sm:p-6"
+        className="folio-sheet landscape-sheet strip-card-pad relative flex h-full w-full max-w-[860px] flex-col overflow-hidden p-3 sm:p-5"
         style={{
           filter:
             scanFilters.pageBrightness !== 1 || scanFilters.pageContrast !== 1
@@ -247,7 +247,7 @@ export function SmartStripView() {
               : undefined,
         }}
       >
-        <div className="flex items-center justify-between gap-2 mb-2 text-[11px] opacity-75">
+        <div className="mb-1 flex items-center justify-between gap-2 text-[11px] opacity-75">
           <span className="flex items-center gap-1" aria-live="polite">
             <Sparkles className="w-3 h-3" style={{ color: 'var(--paper-accent)' }} />
             {strip ? index + 1 + '/' + strips.length : '...'}
@@ -385,7 +385,7 @@ export function SmartStripView() {
             </>
           )}
         </div>
-        <div className="flex justify-center items-center mt-1 h-5">
+        <div className="strip-dots-row mt-1 flex h-5 items-center justify-center">
           {strips.slice(firstDot, firstDot + 11).map((item, i) => (
             <button
               key={item.id}

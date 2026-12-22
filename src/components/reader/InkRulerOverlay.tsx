@@ -109,7 +109,7 @@ export const InkRulerOverlay: React.FC = () => {
             updateInkRuler({ positionRatio: Math.max(0.1, inkRuler.positionRatio - 0.03) });
           }
         }}
-        className="pointer-events-auto fixed right-1.5 top-[12vh] bottom-[14vh] z-30 flex w-7 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
+        className="pointer-events-auto fixed right-[calc(6px+var(--safe-right))] top-[14dvh] bottom-[14dvh] z-30 flex w-7 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
       >
         <div
           className="h-full w-1 rounded-full opacity-35"

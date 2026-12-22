@@ -111,7 +111,7 @@ export const FloatingHud: React.FC<FloatingHudProps> = ({
       <header
         onClick={(e) => e.stopPropagation()}
         aria-hidden={!hudVisible}
-        className="themed-surface fixed top-2 inset-x-3 z-40 mx-auto flex max-w-[920px] items-center justify-between gap-2 px-3 py-1.5 sm:top-3 sm:px-3.5 sm:py-2"
+        className="themed-surface hud-top-bar fixed z-40 mx-auto flex max-w-[920px] items-center justify-between gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2"
         style={{
           opacity: hudVisible ? 1 : 0,
           transform: hudVisible
@@ -137,11 +137,11 @@ export const FloatingHud: React.FC<FloatingHudProps> = ({
           >
             <List className="h-4 w-4" />
           </button>
-          <div className="min-w-0">
+          <div className="hud-top-meta min-w-0">
             <div className="editorial-display truncate text-xs font-semibold sm:text-sm">
               {activeBook?.title}
             </div>
-            <div className="text-[10px] opacity-60 tabular-nums">{pageLabel}</div>
+            <div className="shrink-0 text-[10px] opacity-60 tabular-nums">{pageLabel}</div>
           </div>
         </div>
 
@@ -210,7 +210,7 @@ export const FloatingHud: React.FC<FloatingHudProps> = ({
       <nav
         onClick={(e) => e.stopPropagation()}
         aria-hidden={!hudVisible}
-        className="themed-pill fixed bottom-2 left-1/2 z-40 flex max-w-[94vw] items-center gap-0.5 whitespace-nowrap px-2 py-1 sm:bottom-3.5 sm:gap-2 sm:px-3.5 sm:py-1.5"
+        className="themed-pill hud-bottom-dock fixed left-1/2 z-40 flex max-w-[94vw] items-center gap-0.5 whitespace-nowrap px-2 py-1 sm:gap-2 sm:px-3.5 sm:py-1.5"
         style={{
           opacity: hudVisible ? 1 : 0,
           transform: hudVisible
