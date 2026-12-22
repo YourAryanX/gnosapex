@@ -136,6 +136,9 @@ export function shiftPdfText(text: string, delta: number): string {
     } else if (delta === 29 && code === 0x00b6) {
       // Shifted PDFs with +29 offset commonly map right-apostrophe (’) to pilcrow (¶)
       out += '’';
+    } else if (delta === 29 && code === 0x00b2) {
+      // Shifted PDFs with +29 offset commonly map em-dash (—) to superscript 2 (²)
+      out += '—';
     } else {
       out += text[i];
     }

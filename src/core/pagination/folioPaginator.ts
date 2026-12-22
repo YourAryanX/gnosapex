@@ -49,6 +49,22 @@ export function blockStyle(b: ReflowBlock, t: TypographySettings) {
 export function gap(b: ReflowBlock, t: TypographySettings) {
   return Math.round(t.fontSizePx * (b.compact ? 0.38 : /^h[123]$/.test(b.type) ? 1 : 0.72));
 }
+export function isOpenerOnlyBlock(b: ReflowBlock): boolean {
+  return /^h[123]$/.test(b.type) || !!b.chapterLabel || b.type === 'hr';
+}
+/**
+ * Decides whether to start a new page before `next`.
+ * Never splits consecutive chapter-opener labels/headings/dividers onto empty pages
+ * (e.g. "3" + "CHAPTER TITLE", "PART I" + "CHAPTER 1" + "TITLE") across any book format.
+ */
+export function shouldFlushBeforeBlock(items: ReflowBlock[], next: ReflowBlock): boolean {
+  if (items.length === 0) return false;
+  if (next.breakBefore) return true;
+  if (next.type === 'h1') {
+    return items.some((item) => !isOpenerOnlyBlock(item));
+  }
+  return false;
+}
 export function splitFixationWord(word: string) {
   const head = Array.from(word)
     .slice(0, word.length <= 3 ? 1 : Math.min(4, Math.ceil(word.length * 0.42)))
@@ -114,11 +130,12 @@ export function paginateBlocksForViewport(
         flush();
         continue;
       }
-      if (b.breakBefore || (b.type === 'h1' && (!items.at(-1)?.chapterLabel || b.chapterLabel))) flush();
+      if (shouldFlushBeforeBlock(items, b)) flush();
       let space = items.length ? gap(b, t) : 0;
       if (heading || b.type === 'hr') {
         let group = heights[i] + space;
-        for (let j = i + 1; j < blocks.length && !blocks[j].breakBefore; j++) {
+        for (let j = i + 1; j < blocks.length; j++) {
+          if (blocks[j].breakBefore && !isOpenerOnlyBlock(blocks[j])) break;
           if (blocks[j].type === 'image') break;
           group += gap(blocks[j], t);
           if (!/^h[123]$/.test(blocks[j].type)) {
@@ -127,7 +144,7 @@ export function paginateBlocksForViewport(
           }
           group += heights[j];
         }
-        if (used + group > height) {
+        if (items.length && used + group > height && items.some((item) => !isOpenerOnlyBlock(item))) {
           flush();
           space = 0;
         }

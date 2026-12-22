@@ -23,6 +23,26 @@ function median(values: number[], fallback: number): number {
   return sorted[Math.floor(sorted.length / 2)];
 }
 
+const EXPLICIT_CHAPTER_LABEL_RE =
+  /^(chapter|part|book|section|act|scene|unit|lesson|module|volume|appendix|cap\.?|kapitel|chapitre)\s+(\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|[a-z])\b/i;
+
+const BARE_CHAPTER_COUNTER_RE =
+  /^(?:\d{1,3}[.:]?|(?=[IVXLCDM]+$)[IVXLCDM]{1,6}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)$/i;
+
+export function isExplicitChapterLabel(text: string): boolean {
+  const trimmed = text.trim();
+  return trimmed.length > 0 && trimmed.length < 90 && !/[!?]$/.test(trimmed) && EXPLICIT_CHAPTER_LABEL_RE.test(trimmed);
+}
+
+export function isBareChapterCounter(text: string): boolean {
+  const trimmed = text.trim();
+  return trimmed.length > 0 && trimmed.length <= 12 && BARE_CHAPTER_COUNTER_RE.test(trimmed);
+}
+
+export function isChapterLabelText(text: string): boolean {
+  return isExplicitChapterLabel(text) || isBareChapterCounter(text);
+}
+
 /**
  * Detects multi-column boundaries using a horizontal X-projection histogram.
  * Finds clean vertical whitespace gutters inside the middle 25%-75% of the page.
@@ -210,14 +230,11 @@ export function reconstructPageBlocks(
         }
       }
 
-      const label =
-        /^(chapter|part|book|section)\s+(\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i.test(
-          combined,
-        ) &&
-        combined.length < 90 &&
-        !/[.!?]$/.test(combined);
+      const explicitLabel = isExplicitChapterLabel(combined);
+      const bareCounter = isBareChapterCounter(combined) && avgHeight >= bodyMedianHeight * 1.15;
+      const label = explicitLabel || bareCounter;
       const opening =
-        /^(preface|introduction|foreword|prologue|epilogue|contents|table of contents|acknowledg[e]?ments|appendix|bibliography|index|dedication|about the author)$/i.test(
+        /^(preface|introduction|foreword|prologue|epilogue|interlude|afterword|contents|table of contents|acknowledg[e]?ments|appendix|bibliography|index|dedication|about the author)$/i.test(
           combined,
         );
       const major =

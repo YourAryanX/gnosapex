@@ -99,5 +99,6 @@ describe('PDF Geometric Reflow Engine', () => {
     expect(shiftPdfText(garbled, 29)).toContain('Preface ZERO TO ONE EVERY MOMENT IN BUSINESS happens only once');
     expect(shiftPdfText(garbledWithStray, 29)).toContain('aren’t learning from them');
     expect(shiftPdfText(garbledWithControls, 29)).toContain('from 0 to 1.');
+    expect(shiftPdfText('enough\u00b2you', 29)).toBe('enough—you');
   });
 });

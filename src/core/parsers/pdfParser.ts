@@ -1,10 +1,15 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { ParsedDocumentMeta, ReflowBlock, TocEntry } from '../../types/reader';
-import { reconstructPageBlocks, type PdfTextGlyph } from './pdfReflowEngine';
+import {
+  isBareChapterCounter,
+  isChapterLabelText,
+  reconstructPageBlocks,
+  type PdfTextGlyph,
+} from './pdfReflowEngine';
 import { detectPdfTextShift, isGarbledPdfText, shiftPdfText } from './pdfTextSanity';
 
-export const PDF_PARSER_VERSION = 3;
+export const PDF_PARSER_VERSION = 4;
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -252,8 +257,24 @@ export async function parsePdfDocument(
             if (entry) {
               entry.blockIndex = blocks.length;
               b.type = entry.level === 1 ? 'h1' : 'h2';
+              const prevBlock = blocks.at(-1);
+              if (
+                b.type === 'h1' &&
+                prevBlock &&
+                prevBlock.sourcePage === p &&
+                prevBlock.text &&
+                isChapterLabelText(prevBlock.text)
+              ) {
+                prevBlock.type = 'h1';
+                prevBlock.chapterLabel = true;
+              }
             }
-            if (!native && (b.type === 'h1' || b.type === 'h2') && b.text)
+            if (
+              !native &&
+              (b.type === 'h1' || b.type === 'h2') &&
+              b.text &&
+              !isBareChapterCounter(b.text)
+            )
               toc.push({
                 id: 'auto-' + b.id,
                 title: b.text,
