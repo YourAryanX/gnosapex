@@ -16,7 +16,6 @@ import { PaperFilterStudio } from '../controls/PaperFilterStudio';
 import { TocNotesDrawer } from '../controls/TocNotesDrawer';
 import { TypographySheet } from '../controls/TypographySheet';
 import { FolioPageView } from './FolioPageView';
-import { ForeEdgeStack } from './ForeEdgeStack';
 import { InkRulerOverlay } from './InkRulerOverlay';
 import { OriginalPageView } from './OriginalPageView';
 import { SmartStripView } from './SmartStripView';
@@ -46,6 +45,7 @@ export const ReaderShell: React.FC = () => {
     setBookmarks,
     highlights,
     setHighlights,
+    hudVisible,
     closeActiveDocument,
   } = useReaderStore();
 
@@ -341,16 +341,16 @@ export const ReaderShell: React.FC = () => {
         if (activePanel !== 'none') setActivePanel('none');
       }}
     >
-      {/* Physical Left/Right Page Thickness Stack */}
-      <ForeEdgeStack progressRatio={progressRatio} />
-
       {activeMeta.pending && (
         <div role="status" className="absolute bottom-1 left-3 z-50 text-xs">
           Preparing remaining pages...
         </div>
       )}
       {/* Main Reading Viewport */}
-      <main className="reader-main relative z-10 flex flex-1 min-h-0 items-center justify-center overflow-hidden">
+      <main
+        data-hud={hudVisible ? 'shown' : 'hidden'}
+        className="reader-main relative z-10 flex flex-1 min-h-0 items-center justify-center overflow-hidden"
+      >
         {activeMode === 'folio' && (
           <FolioPageView
             onTurnPage={handleTurnPage}

@@ -94,7 +94,7 @@ export const OriginalPageView: React.FC<OriginalPageViewProps> = ({ onTurnPage }
   };
 
   return (
-    <div className="relative flex h-full w-full flex-col items-center justify-center px-2 py-2 sm:px-6">
+    <div className="relative flex h-full w-full flex-col items-center justify-center">
       {/* Compact Floating Zoom-Lock Pill */}
       <div
         onClick={(e) => e.stopPropagation()}
@@ -154,7 +154,7 @@ export const OriginalPageView: React.FC<OriginalPageViewProps> = ({ onTurnPage }
             toggleHud();
           }
         }}
-        className="folio-sheet landscape-sheet strip-card-pad relative flex h-full w-full max-w-[860px] items-start justify-center overflow-auto p-2.5 sm:p-5"
+        className="folio-sheet landscape-sheet strip-card-pad media-sheet-wrap relative flex h-full w-full items-start justify-center overflow-auto p-2.5 sm:p-5"
         style={{
           filter:
             scanFilters.pageBrightness !== 1 || scanFilters.pageContrast !== 1

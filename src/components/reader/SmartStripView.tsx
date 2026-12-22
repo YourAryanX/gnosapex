@@ -72,23 +72,37 @@ export function SmartStripView() {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const stripZoomRef = useRef(stripZoom);
   stripZoomRef.current = stripZoom;
+  const sizeInitRef = useRef(false);
   useLayoutEffect(() => {
     const el = area.current;
     if (!el) return;
+    let timer = 0;
+    const commit = (width: number, height: number) => {
+      setSize((prev) =>
+        Math.abs(prev.width - width) < 2 && Math.abs(prev.height - height) < 2
+          ? prev
+          : { width, height },
+      );
+    };
     const observer = new ResizeObserver(([entry]) => {
       // Ignore scrollbar-driven resize events while zoomed in so strips never re-slice/shake
       if (stripZoomRef.current > 1) return;
       const width = Math.floor(entry.contentRect.width);
       const height = Math.floor(entry.contentRect.height);
       if (width <= 0 || height <= 0) return;
-      setSize((prev) =>
-        Math.abs(prev.width - width) < 2 && Math.abs(prev.height - height) < 2
-          ? prev
-          : { width, height },
-      );
+      if (!sizeInitRef.current) {
+        sizeInitRef.current = true;
+        commit(width, height);
+        return;
+      }
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => commit(width, height), 140);
     });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
   }, []);
   const strips = useMemo(
     () => (layout && size.width && size.height ? plan(layout, size, scanFilters.autoCropMargins) : []),
@@ -134,16 +148,13 @@ export function SmartStripView() {
     retry,
   ].join(':');
   const loaded = !!strip && ready === key && !error && !failed;
-  const hasShownRef = useRef(false);
-  const lastNavKeyRef = useRef('');
-  const navKey = page + '-' + index;
-  const shouldAnimate = loaded && hasShownRef.current && lastNavKeyRef.current !== navKey;
+  const userTurnPendingRef = useRef(false);
+  const shouldAnimate = loaded && userTurnPendingRef.current;
   useEffect(() => {
     if (loaded) {
-      hasShownRef.current = true;
-      lastNavKeyRef.current = navKey;
+      userTurnPendingRef.current = false;
     }
-  }, [loaded, navKey]);
+  }, [loaded, page, index]);
   const recent = useMemo(() => new Map<string, HTMLCanvasElement>(), [doc]);
   useEffect(() => {
     if (!layout || !strip || !doc || failed) return;
@@ -200,6 +211,7 @@ export function SmartStripView() {
       if (!layout || !loaded || activePanel !== 'none' || next === index) return;
       const direction = next > index ? 'next' : 'prev';
       if (next >= 0 && next < strips.length) {
+        userTurnPendingRef.current = true;
         useReaderStore.setState({
           stripIndex: next,
           stripPoint: pointAt(strips[next], layout),
@@ -208,6 +220,7 @@ export function SmartStripView() {
           turnDirection: direction,
         });
       } else if (next < 0 ? page > 1 : page < total) {
+        userTurnPendingRef.current = true;
         useReaderStore.setState({
           pdfPageNumber: page + (next < 0 ? -1 : 1),
           stripPoint: undefined,
@@ -233,9 +246,9 @@ export function SmartStripView() {
   const scale = (strip?.scale ?? 1) * stripZoom;
   const issue = failed || error || loadError;
   return (
-    <div className="flex h-full w-full items-center justify-center p-1.5 sm:px-6 sm:py-2">
+    <div className="flex h-full w-full items-center justify-center">
       <div
-        className="folio-sheet landscape-sheet strip-card-pad relative flex h-full w-full max-w-[860px] flex-col overflow-hidden p-3 sm:p-5"
+        className="folio-sheet landscape-sheet strip-card-pad media-sheet-wrap relative flex h-full w-full flex-col overflow-hidden p-3 sm:p-5"
         style={{
           filter:
             scanFilters.pageBrightness !== 1 || scanFilters.pageContrast !== 1

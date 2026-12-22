@@ -55,7 +55,7 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
   onToggleDogEar,
   isDogEared,
 }) => {
-  const { activeMeta, folioPageIndex, setFolioPage, turnDirection, toggleHud, highlights } =
+  const { activeMeta, folioPageIndex, turnDirection, toggleHud, highlights } =
     useReaderStore();
   const { typography, scanFilters } = useThemeStore();
   const viewport = useViewportBox();
@@ -97,23 +97,36 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
 
   const bodyRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ width: 0, height: 0 });
+  const boxInitRef = useRef(false);
   const [fontVersion, refresh] = useState(0);
   useLayoutEffect(() => {
     const el = bodyRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(([entry]) => {
-      const width = Math.floor(entry.contentRect.width);
-      const height = Math.floor(entry.contentRect.height - 2);
-      if (width <= 0 || height <= 0) return;
-      // Ignore sub-pixel jitter from mobile DPR / dynamic address bar to prevent re-pagination flicker
+    let timer = 0;
+    const commit = (width: number, height: number) => {
       setBox((prev) =>
         Math.abs(prev.width - width) < 2 && Math.abs(prev.height - height) < 2
           ? prev
           : { width, height },
       );
+    };
+    const observer = new ResizeObserver(([entry]) => {
+      const width = Math.floor(entry.contentRect.width);
+      const height = Math.floor(entry.contentRect.height - 2);
+      if (width <= 0 || height <= 0) return;
+      if (!boxInitRef.current) {
+        boxInitRef.current = true;
+        commit(width, height);
+        return;
+      }
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => commit(width, height), 140);
     });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
   }, [folioPageIndex, isDesktopSpread]);
   useEffect(() => {
     let live = true;
@@ -144,27 +157,37 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
   }, [activeMeta, box.width, box.height, typography, fontVersion]);
   const hasPaginatedRef = useRef(false);
   const prevPageRef = useRef(folioPageIndex);
-  const shouldAnimateTurn = hasPaginatedRef.current && prevPageRef.current !== folioPageIndex;
+  const suppressAnimRef = useRef(false);
+  const shouldAnimateTurn =
+    hasPaginatedRef.current && prevPageRef.current !== folioPageIndex && !suppressAnimRef.current;
   useEffect(() => {
     if (box.width > 0 && activeMeta) {
       hasPaginatedRef.current = true;
     }
     prevPageRef.current = folioPageIndex;
+    suppressAnimRef.current = false;
   }, [box.width, activeMeta, folioPageIndex]);
   useLayoutEffect(() => {
     if (!box.width || !activeMeta) return;
     const state = useReaderStore.getState();
     const target = locate(pages, startOf(state.pages[state.folioPageIndex]) ?? state.activeBook?.anchor);
-    useReaderStore.setState({ pages });
     const nextIndex = spreadStart(
       target < 0 ? state.folioPageIndex : target,
       pages.length,
       isDesktopSpread,
     );
     if (nextIndex !== state.folioPageIndex || pages.length !== state.folioTotalPages) {
-      setFolioPage(nextIndex, pages.length);
+      // Suppress page-turn animation when page index adjusts due to resize or HUD expand
+      suppressAnimRef.current = true;
+      useReaderStore.setState({
+        pages,
+        folioPageIndex: nextIndex,
+        folioTotalPages: pages.length,
+      });
+    } else {
+      useReaderStore.setState({ pages });
     }
-  }, [pages, isDesktopSpread, setFolioPage, activeMeta, box.width]);
+  }, [pages, isDesktopSpread, activeMeta, box.width]);
   // Selection popover for Dictionary Meaning, Translation, Ink Highlighter & Marginalia
   const [selectionText, setSelectionText] = useState('');
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -371,16 +394,15 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
     return (
       <article
         className={`folio-sheet landscape-sheet relative flex h-full flex-col justify-between overflow-hidden ${
-          side === 'single'
-            ? 'w-full'
-            : side === 'left'
-              ? 'flex-1 rounded-r-none'
-              : 'flex-1 rounded-l-none'
+          side === 'single' ? 'w-full' : 'flex-1'
         }`}
         style={{
-          maxWidth: side === 'single' ? `${pageDims.sheetW}px` : undefined,
           borderColor: 'var(--paper-border)',
           fontFamily: FONT_FAMILY_CSS[typography.fontFamily],
+          borderTopRightRadius: side === 'left' ? 0 : undefined,
+          borderBottomRightRadius: side === 'left' ? 0 : undefined,
+          borderTopLeftRadius: side === 'right' ? 0 : undefined,
+          borderBottomLeftRadius: side === 'right' ? 0 : undefined,
           filter: hasFilter
             ? `brightness(${scanFilters.pageBrightness}) contrast(${scanFilters.pageContrast})`
             : undefined,
@@ -471,9 +493,7 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
   return (
     <div
       ref={containerRef}
-      className={`relative flex h-full w-full items-center justify-center px-2 sm:px-6 ${
-        landscapeMobile ? 'py-1' : 'py-2'
-      }`}
+      className="relative flex h-full w-full items-center justify-center"
       onMouseUp={handleMouseUp}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
@@ -482,8 +502,7 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
       {/* Spread / Single Page Container */}
       <div
         key={`${folioPageIndex}-${isDesktopSpread ? '2p' : '1p'}`}
-        className={`relative flex h-full w-full items-stretch justify-center ${animClass}`}
-        style={{ maxWidth: isDesktopSpread ? '1100px' : `${pageDims.sheetW}px` }}
+        className={`folio-sheet-wrap relative flex h-full w-full items-stretch justify-center ${animClass}`}
       >
         {isDesktopSpread ? (
           <div className="relative flex h-full w-full items-stretch rounded-xl shadow-2xl">

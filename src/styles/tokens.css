@@ -31,29 +31,56 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
 
-  /* Responsive reader chrome clearances */
-  --hud-top-clearance: 48px;
-  --hud-bottom-clearance: 48px;
+  /* Responsive reader chrome clearances (guarantees equal gap above & below book sheet) */
   --hud-edge-gap: 8px;
+  --hud-bar-gap: 12px;
+  --hud-side-pad: 10px;
+  --hud-side-pad-hidden: 4px;
+  --hud-top-h: 46px;
+  --hud-bottom-h: 40px;
+  --hud-top-clearance: calc(var(--hud-edge-gap) + var(--hud-top-h) + var(--hud-bar-gap));
+  --hud-bottom-clearance: calc(var(--hud-edge-gap) + var(--hud-bottom-h) + var(--hud-bar-gap));
   --sheet-radius: 20px;
+  --folio-max-w: 440px;
+  --folio-max-w-hidden: 480px;
+  --media-max-w: 860px;
+  --media-max-w-hidden: 1180px;
 }
 
 @media (min-width: 640px) {
   :root {
-    --hud-top-clearance: 60px;
-    --hud-bottom-clearance: 58px;
     --hud-edge-gap: 12px;
+    --hud-bar-gap: 16px;
+    --hud-side-pad: 24px;
+    --hud-side-pad-hidden: 10px;
+    --hud-top-h: 52px;
+    --hud-bottom-h: 44px;
     --sheet-radius: 24px;
+    --folio-max-w: 680px;
+    --folio-max-w-hidden: 920px;
+  }
+}
+
+@media (min-width: 1024px) and (min-height: 520px) {
+  :root {
+    --hud-side-pad-hidden: 12px;
+    --folio-max-w: 1100px;
+    --folio-max-w-hidden: 1340px;
   }
 }
 
 /* Mobile Horizontal (Landscape): override sm: desktop spacing when height is scarce */
 @media (orientation: landscape) and (max-height: 520px) {
   :root {
-    --hud-top-clearance: 42px;
-    --hud-bottom-clearance: 40px;
     --hud-edge-gap: 6px;
+    --hud-bar-gap: 8px;
+    --hud-side-pad: 16px;
+    --hud-side-pad-hidden: 6px;
+    --hud-top-h: 38px;
+    --hud-bottom-h: 34px;
     --sheet-radius: 16px;
+    --folio-max-w: 820px;
+    --folio-max-w-hidden: 1040px;
   }
 }
 

@@ -152,18 +152,51 @@
 .reader-main {
   padding-top: calc(var(--hud-top-clearance) + var(--safe-top));
   padding-bottom: calc(var(--hud-bottom-clearance) + var(--safe-bottom));
-  padding-left: var(--safe-left);
-  padding-right: var(--safe-right);
+  padding-left: calc(var(--hud-side-pad) + var(--safe-left));
+  padding-right: calc(var(--hud-side-pad) + var(--safe-right));
+  transition:
+    padding-top 260ms var(--ease-apple),
+    padding-right 260ms var(--ease-apple),
+    padding-bottom 260ms var(--ease-apple),
+    padding-left 260ms var(--ease-apple);
+}
+
+.folio-sheet-wrap {
+  max-width: var(--folio-max-w);
+  transition: max-width 260ms var(--ease-apple);
+}
+
+.media-sheet-wrap {
+  max-width: var(--media-max-w);
+  transition: max-width 260ms var(--ease-apple);
+}
+
+/* Smoothly expand notebook/page size on all 4 sides when both toolbars hide */
+.reader-main[data-hud='hidden'] {
+  padding-top: calc(var(--hud-edge-gap) + var(--safe-top));
+  padding-right: calc(var(--hud-side-pad-hidden) + var(--safe-right));
+  padding-bottom: calc(var(--hud-edge-gap) + var(--safe-bottom));
+  padding-left: calc(var(--hud-side-pad-hidden) + var(--safe-left));
+}
+
+.reader-main[data-hud='hidden'] .folio-sheet-wrap {
+  max-width: var(--folio-max-w-hidden);
+}
+
+.reader-main[data-hud='hidden'] .media-sheet-wrap {
+  max-width: var(--media-max-w-hidden);
 }
 
 .hud-top-bar {
   top: calc(var(--hud-edge-gap) + var(--safe-top));
   left: calc(10px + var(--safe-left));
   right: calc(10px + var(--safe-right));
+  height: var(--hud-top-h);
 }
 
 .hud-bottom-dock {
   bottom: calc(var(--hud-edge-gap) + var(--safe-bottom));
+  height: var(--hud-bottom-h);
 }
 
 .landscape-sheet {
