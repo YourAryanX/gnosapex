@@ -3,12 +3,62 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#F4ECD8" />
+
+    <title>Gnosapex — Tactile Paper &amp; Glass Reader</title>
     <meta
       name="description"
-      content="Gnosapex — Tactile Paper & Glass Document Reader for PDF, DOCX, and TXT with camera-scan rescue, zero-scroll mobile Folio pagination, and anti-line-skip reading aids."
+      content="Gnosapex is a calm, tactile Paper & Glass document reader for PDF, DOCX, and TXT with camera-scan rescue, zero-scroll Folio pagination, Smart Strip mobile reading, highlights, and offline PWA support."
     />
-    <title>Gnosapex — Tactile Paper &amp; Glass Reader</title>
+    <meta
+      name="keywords"
+      content="document reader, PDF reader, DOCX reader, TXT reader, ebook reader, tactile paper, scan rescue, folio pagination, PWA reader, Gnosapex"
+    />
+    <meta name="author" content="Gnosapex" />
+    <meta name="application-name" content="Gnosapex" />
+    <meta name="robots" content="index, follow" />
+    <meta name="format-detection" content="telephone=no" />
+
+    <!-- Theme & Color Scheme -->
+    <meta name="theme-color" content="#F4ECD8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1B1917" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+
+    <!-- Favicons & App Icons -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="mask-icon" href="/favicon.svg" color="#9C4A2B" />
+
+    <!-- PWA Manifest & Mobile Web App Metadata -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Gnosapex" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+
+    <!-- Open Graph / Social Sharing -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Gnosapex" />
+    <meta property="og:title" content="Gnosapex — Tactile Paper &amp; Glass Reader" />
+    <meta
+      property="og:description"
+      content="A calm, tactile document reader for PDF, DOCX, and TXT with camera-scan rescue, Folio pagination, Smart Strip mobile reading, and anti-line-skip reading aids."
+    />
+    <meta property="og:image" content="/icon-512.png" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta property="og:image:alt" content="Gnosapex open folio icon" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Gnosapex — Tactile Paper &amp; Glass Reader" />
+    <meta
+      name="twitter:description"
+      content="Tactile Paper &amp; Glass document reader for PDF, DOCX, and TXT with scan rescue, Folio pagination, and Smart Strip mobile reading."
+    />
+    <meta name="twitter:image" content="/icon-512.png" />
+
+    <!-- Typography -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -19,5 +69,12 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('/sw.js').catch(function () {});
+        });
+      }
+    </script>
   </body>
 </html>
