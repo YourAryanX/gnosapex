@@ -15,13 +15,14 @@ export function App() {
     void listBooks().then(setBooks);
   }, [setBooks]);
 
-  // Apply dual UI skin & paper substrate tokens onto document root
+  // Apply dual UI skin, paper substrate, and active view tokens onto document root
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-skin', uiSkin);
     root.setAttribute('data-paper', paperPreset);
+    root.setAttribute('data-view', activeBook ? 'reader' : 'library');
     root.style.setProperty('--grain-opacity', String(scanFilters.grainOpacity));
-  }, [uiSkin, paperPreset, scanFilters.grainOpacity]);
+  }, [uiSkin, paperPreset, activeBook, scanFilters.grainOpacity]);
 
   // Sync procedural ambient audio mode
   useEffect(() => {
@@ -30,14 +31,16 @@ export function App() {
 
   return (
     <div
-      className="relative h-full w-full overflow-hidden transition-colors duration-300"
+      className={`relative w-full transition-colors duration-300 ${
+        activeBook ? 'h-full overflow-hidden' : 'min-h-full'
+      }`}
       style={{
         backgroundColor: 'var(--paper-bg)',
         color: 'var(--paper-ink)',
       }}
     >
       {/* Active View */}
-      <div className="relative z-10 h-full w-full">
+      <div className={`relative z-10 w-full ${activeBook ? 'h-full' : 'min-h-full'}`}>
         {activeBook ? <ReaderShell /> : <LibraryShelf />}
       </div>
 

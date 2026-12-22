@@ -6,8 +6,8 @@
 html,
 body,
 #root {
-  height: 100%;
-  height: 100dvh;
+  min-height: 100%;
+  min-height: 100dvh;
   margin: 0;
   padding: 0;
   background-color: var(--paper-bg);
@@ -15,6 +15,15 @@ body,
   font-family: var(--ui-font);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Lock scroll & pull-to-refresh only inside the active book reader */
+html[data-view='reader'],
+html[data-view='reader'] body,
+html[data-view='reader'] #root {
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
   overscroll-behavior-y: contain;
 }
 
