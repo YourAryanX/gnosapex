@@ -55,14 +55,50 @@
   }
 }
 
+@keyframes pageTurnNextMobile {
+  0% {
+    opacity: 0.9;
+    transform: translate3d(18px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pageTurnPrevMobile {
+  0% {
+    opacity: 0.9;
+    transform: translate3d(-18px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 .animate-page-next {
   will-change: transform, opacity;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   animation: pageTurnNext 240ms var(--ease-apple);
 }
 
 .animate-page-prev {
   will-change: transform, opacity;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   animation: pageTurnPrev 240ms var(--ease-apple);
+}
+
+/* Avoid 3D perspective() + rotateY() flickering under fixed mix-blend-mode overlays on mobile GPUs */
+@media (max-width: 768px) {
+  .animate-page-next {
+    animation: pageTurnNextMobile 190ms var(--ease-apple);
+  }
+  .animate-page-prev {
+    animation: pageTurnPrevMobile 190ms var(--ease-apple);
+  }
 }
 
 .animate-sheet-up {

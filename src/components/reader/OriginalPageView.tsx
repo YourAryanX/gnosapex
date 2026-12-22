@@ -156,7 +156,10 @@ export const OriginalPageView: React.FC<OriginalPageViewProps> = ({ onTurnPage }
         }}
         className="folio-sheet relative flex h-[calc(100vh-106px)] w-full max-w-[820px] items-start justify-center overflow-auto rounded-3xl p-3 sm:p-6"
         style={{
-          filter: `brightness(${scanFilters.pageBrightness}) contrast(${scanFilters.pageContrast})`,
+          filter:
+            scanFilters.pageBrightness !== 1 || scanFilters.pageContrast !== 1
+              ? `brightness(${scanFilters.pageBrightness}) contrast(${scanFilters.pageContrast})`
+              : undefined,
         }}
       >
         {isRendering && !result ? (

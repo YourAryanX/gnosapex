@@ -29,9 +29,20 @@ function useViewportBox() {
   });
 
   useEffect(() => {
-    const onResize = () => setBox({ width: window.innerWidth, height: window.innerHeight });
+    let raf = 0;
+    const onResize = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const width = Math.floor(window.innerWidth);
+        const height = Math.floor(window.innerHeight);
+        setBox((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
+      });
+    };
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', onResize);
+    };
   }, []);
 
   return box;
@@ -107,23 +118,39 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [fontVersion, refresh] = useState(0);
   useLayoutEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
     const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      setBox({ width, height: height - 2 });
+      const width = Math.floor(entry.contentRect.width);
+      const height = Math.floor(entry.contentRect.height - 2);
+      if (width <= 0 || height <= 0) return;
+      // Ignore sub-pixel jitter from mobile DPR / dynamic address bar to prevent re-pagination flicker
+      setBox((prev) =>
+        Math.abs(prev.width - width) < 2 && Math.abs(prev.height - height) < 2
+          ? prev
+          : { width, height },
+      );
     });
-    observer.observe(bodyRef.current!);
+    observer.observe(el);
     return () => observer.disconnect();
   }, [folioPageIndex, isDesktopSpread]);
   useEffect(() => {
     let live = true;
-    const ready = () => {
-      if (live) refresh((v) => v + 1);
+    let timer = 0;
+    const scheduleRefresh = () => {
+      if (!live) return;
+      window.clearTimeout(timer);
+      // Coalesce multiple font-face loadingdone events into a single re-pagination pass
+      timer = window.setTimeout(() => {
+        if (live) refresh((v) => v + 1);
+      }, 150);
     };
-    document.fonts.addEventListener('loadingdone', ready);
-    void document.fonts.ready.then(ready);
+    document.fonts.addEventListener('loadingdone', scheduleRefresh);
+    void document.fonts.ready.then(scheduleRefresh);
     return () => {
       live = false;
-      document.fonts.removeEventListener('loadingdone', ready);
+      window.clearTimeout(timer);
+      document.fonts.removeEventListener('loadingdone', scheduleRefresh);
     };
   }, [typography.fontFamily]);
   const buffer = useReaderStore((s) => s.activeFileBuffer);
@@ -131,19 +158,31 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
     activeMeta?.format === 'pdf' && activeMeta.blocks.some((b) => b.type === 'image') ? buffer : null,
   );
   const pages: FolioPage[] = useMemo(() => {
-    if (!activeMeta || box.width <= 0 || box.height <= 0)
-      return [{ index: 0, blocks: [], firstBlockIndex: 0 }];
+    if (!activeMeta || box.width <= 0 || box.height <= 0) return [{ index: 0, blocks: [] }];
     return paginateBlocksForViewport(activeMeta.blocks, box.width, box.height, typography);
   }, [activeMeta, box.width, box.height, typography, fontVersion]);
+  const hasPaginatedRef = useRef(false);
+  const prevPageRef = useRef(folioPageIndex);
+  const shouldAnimateTurn = hasPaginatedRef.current && prevPageRef.current !== folioPageIndex;
+  useEffect(() => {
+    if (box.width > 0 && activeMeta) {
+      hasPaginatedRef.current = true;
+    }
+    prevPageRef.current = folioPageIndex;
+  }, [box.width, activeMeta, folioPageIndex]);
   useLayoutEffect(() => {
     if (!box.width || !activeMeta) return;
     const state = useReaderStore.getState();
     const target = locate(pages, startOf(state.pages[state.folioPageIndex]) ?? state.activeBook?.anchor);
     useReaderStore.setState({ pages });
-    setFolioPage(
-      spreadStart(target < 0 ? state.folioPageIndex : target, pages.length, isDesktopSpread),
+    const nextIndex = spreadStart(
+      target < 0 ? state.folioPageIndex : target,
       pages.length,
+      isDesktopSpread,
     );
+    if (nextIndex !== state.folioPageIndex || pages.length !== state.folioTotalPages) {
+      setFolioPage(nextIndex, pages.length);
+    }
   }, [pages, isDesktopSpread, setFolioPage, activeMeta, box.width]);
   // Selection popover for Dictionary Meaning, Translation, Ink Highlighter & Marginalia
   const [selectionText, setSelectionText] = useState('');
@@ -237,7 +276,12 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
   const currentLeftPage = pages[folioPageIndex] ?? pages[0];
   const currentRightPage = isDesktopSpread ? pages[folioPageIndex + 1] : undefined;
 
-  const animClass = turnDirection === 'next' ? 'animate-page-next' : 'animate-page-prev';
+  const animClass = shouldAnimateTurn
+    ? turnDirection === 'next'
+      ? 'animate-page-next'
+      : 'animate-page-prev'
+    : '';
+  const hasFilter = scanFilters.pageBrightness !== 1 || scanFilters.pageContrast !== 1;
 
   const renderBlock = (block: ReflowBlock, idx: number) => {
     if (block.type === 'image') {
@@ -357,7 +401,9 @@ export const FolioPageView: React.FC<FolioPageViewProps> = ({
           height: `${pageDims.sheetH}px`,
           borderColor: 'var(--paper-border)',
           fontFamily: FONT_FAMILY_CSS[typography.fontFamily],
-          filter: `brightness(${scanFilters.pageBrightness}) contrast(${scanFilters.pageContrast})`,
+          filter: hasFilter
+            ? `brightness(${scanFilters.pageBrightness}) contrast(${scanFilters.pageContrast})`
+            : undefined,
         }}
       >
         {/* Spine Shadow */}

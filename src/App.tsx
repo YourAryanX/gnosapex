@@ -52,6 +52,8 @@ export function App() {
           style={{
             backgroundColor: `rgba(255, 180, 95, ${scanFilters.warmthOverlay * 0.42})`,
             mixBlendMode: 'multiply',
+            transform: 'translateZ(0)',
+            WebkitTransform: 'translateZ(0)',
           }}
         />
       )}

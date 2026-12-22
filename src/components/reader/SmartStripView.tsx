@@ -217,7 +217,13 @@ export function SmartStripView() {
         className="folio-sheet relative flex h-full w-full max-w-[780px] flex-col overflow-hidden rounded-3xl p-3.5 sm:p-6"
         style={{
           filter:
-            'brightness(' + scanFilters.pageBrightness + ') contrast(' + scanFilters.pageContrast + ')',
+            scanFilters.pageBrightness !== 1 || scanFilters.pageContrast !== 1
+              ? 'brightness(' +
+                scanFilters.pageBrightness +
+                ') contrast(' +
+                scanFilters.pageContrast +
+                ')'
+              : undefined,
         }}
       >
         <div className="flex items-center justify-between gap-2 mb-2 text-[11px] opacity-75">

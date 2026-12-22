@@ -9,6 +9,10 @@
   background-size: 100% 100%, 340px 340px, 165px 165px;
   opacity: calc(var(--grain-opacity, 0.065) * 1.45);
   mix-blend-mode: multiply;
+  /* Isolate overlay onto its own composited layer to prevent mobile GPU tile flicker */
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+  contain: strict;
 }
 
 [data-paper='charcoal-press'] .paper-grain-overlay {
